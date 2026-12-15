@@ -229,22 +229,26 @@ extension TLS.Handshake {
             throw .aborted(.decodeError)
         }
         guard list.certificateRequestContext.isEmpty else { throw .aborted(.illegalParameter) }
+        let entries = client.verification == .unverified ? Array(list.certificateList.prefix(1)) : list.certificateList
         var chain: [IETF.RFC.`5280`.Certificate] = []
-        chain.reserveCapacity(list.certificateList.count)
-        for entry in list.certificateList {
+        chain.reserveCapacity(entries.count)
+        for entry in entries {
             do throws(ISO.`8824`.Error) {
                 chain.append(try IETF.RFC.`5280`.Certificate(derEncoded: TLS.Suite.octets(entry.certificateData)))
             } catch {
                 throw .certificate(.malformed(error))
             }
         }
+        guard let leaf = chain.first else { throw .certificate(.empty) }
+        guard case .trusted(let trust) = client.verification else {
+            return leaf.tbsCertificate.subjectPublicKeyInfo
+        }
         guard let time = client.time() else { throw .aborted(.internalError) }
         do throws(TLS.Trust.Error) {
-            try client.trust.validate(chain, for: reference, at: time)
+            try trust.validate(chain, for: reference, at: time)
         } catch {
             throw .certificate(error)
         }
-        guard let leaf = chain.first else { throw .certificate(.empty) }
         return leaf.tbsCertificate.subjectPublicKeyInfo
     }
 

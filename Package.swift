@@ -36,6 +36,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/iso-8824", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-8825", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-1123", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-791", branch: "main"),
         .package(url: "https://github.com/rule-codes/random", branch: "main"),
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(url: "https://github.com/rule-codes/calendar", branch: "main", traits: ["Gregorian"]),
@@ -84,6 +85,7 @@ let package = Package(
                 .product(name: "Kernel", package: "kernel"),
                 .product(name: "Random", package: "random"),
                 .product(name: "IETF RFC 7468", package: "ietf-rfc-7468"),
+                .product(name: "IETF RFC 791", package: "ietf-rfc-791"),
                 .product(name: "ISO 8824", package: "iso-8824"),
                 .product(name: "ISO 8825", package: "iso-8825"),
             ]

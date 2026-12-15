@@ -4,7 +4,7 @@ public import Random
 
 extension TLS {
     public struct Client: Sendable {
-        public var trust: TLS.Trust
+        public var verification: Verification
 
         public var protocols: [IETF.RFC.`7301`.ProtocolIdentifier]
 
@@ -13,12 +13,12 @@ extension TLS {
         public var time: @Sendable () -> IETF.RFC.`5280`.Time?
 
         public init(
-            trust: TLS.Trust,
+            verification: Verification,
             protocols: [IETF.RFC.`7301`.ProtocolIdentifier] = [.http1_1],
             random: any Random.Generator = TLS.Entropy(),
             time: @escaping @Sendable () -> IETF.RFC.`5280`.Time? = TLS.Clock.now
         ) {
-            self.trust = trust
+            self.verification = verification
             self.protocols = protocols
             self.random = random
             self.time = time

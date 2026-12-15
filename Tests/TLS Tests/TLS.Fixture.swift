@@ -127,3 +127,20 @@ extension TLS.Fixture {
         -----END CERTIFICATE-----
         """
 }
+
+extension TLS.Fixture {
+    static let requestRoot = """
+        -----BEGIN CERTIFICATE-----
+        MIIBrzCCAVWgAwIBAgIUBuJ0r5flonYV7eHEebhj/rFlIqwwCgYIKoZIzj0EAwIw
+        JDEiMCAGA1UEAwwZVExTIFRlc3QgQ2xpZW50IEF1dGggUm9vdDAgFw0yNjEyMTUx
+        MjI4MDdaGA8yMTI2MTEyMTEyMjgwN1owJDEiMCAGA1UEAwwZVExTIFRlc3QgQ2xp
+        ZW50IEF1dGggUm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABBONIDTxfENa
+        KtkeyC2eQ2g71yv/Q4SgwVpxip/YWY5StQGH9KD7BhEJG3+Lbt4x0Obw5Umz91mo
+        mWdkiMSaVxejYzBhMB0GA1UdDgQWBBSBZNoWlzTHpFQur7h+svtPy8qtdDAfBgNV
+        HSMEGDAWgBSBZNoWlzTHpFQur7h+svtPy8qtdDAPBgNVHRMBAf8EBTADAQH/MA4G
+        A1UdDwEB/wQEAwIBBjAKBggqhkjOPQQDAgNIADBFAiEAylE8x6kdmwpuVRsVdxfx
+        sw+RYnYeMwHa/+wbC/e8/boCIA3IQg6c9CCCaB46uOx3I+1bq8URxk/FNGQ7Vdhf
+        +819
+        -----END CERTIFICATE-----
+        """
+}

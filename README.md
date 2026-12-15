@@ -26,10 +26,11 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 ## Laws
 
 - The client offers TLS 1.3 only, the cipher suite TLS_AES_128_GCM_SHA256 only, and the key exchange group X25519 only. A server that asks for another group with a HelloRetryRequest, or picks another suite or version, gets a fatal alert.
-- `TLS.Client.connect(_:to:)` takes a connected `Socket.TCP.Connection` and the identity the server must prove, an `IETF.RFC.9525.Reference`. For a DNS name it sends that name with SNI (RFC 6066). It offers the protocols of `TLS.Client.protocols` with ALPN, `http/1.1` by default, and `TLS.Connection.negotiated` is the one the server selected. A server that selects a protocol the client did not offer gets a fatal alert.
+- `TLS.Client.connect(_:to:)` takes a connected `Socket.TCP.Connection` and the identity the server must prove, an `IETF.RFC.9525.Reference`. The connection may already have carried bytes of another protocol, such as PostgreSQL's SSLRequest: the client reads nothing before it sends its ClientHello. For a DNS name it sends that name with SNI (RFC 6066); for an address it sends no SNI. It offers the protocols of `TLS.Client.protocols` with ALPN, `http/1.1` by default, and no ALPN when the list is empty; `TLS.Connection.negotiated` is the one the server selected. A server that selects a protocol the client did not offer gets a fatal alert.
+- `TLS.Client.verification` is `.trusted(TLS.Trust)` or `.unverified`. Trusted, the client checks the chain and the name as the next law says. Unverified, it encrypts but reads only the leaf certificate, to check the CertificateVerify with its key; it checks no chain, no name and no time.
 - The server's chain is built from the leaf, issuer by issuer, until a trust anchor names the issuer; it is then validated as RFC 5280 section 6.1 says, at the time `TLS.Client.time` gives. The leaf must name the reference identity in its subjectAltName (RFC 9525); the common name is never read. Certificates and the CertificateVerify may be signed with ECDSA P-256 and SHA-256, or with RSA (PKCS #1 v1.5 with SHA-256 or SHA-384 for certificates, PSS with SHA-256 or SHA-384 for CertificateVerify).
 - When the handshake fails, the client sends the fatal alert that names the cause, closes the socket and throws `TLS.Error`. A refused chain is `TLS.Error.certificate`, with the reason as a `TLS.Trust.Error`.
-- `TLS.Trust.platform()` reads the first of `TLS.Trust.bundles` that exists, a PEM file of the platform's trusted roots. A certificate in it that does not decode is left out.
+- `TLS.Trust(pem:)` reads trusted roots from PEM text the caller gives (RFC 7468), such as a root file of a database server. `TLS.Trust.platform()` reads the first of `TLS.Trust.bundles` that exists, a PEM file of the platform's trusted roots. A certificate in it that does not decode is left out.
 - `TLS.Connection.read()` returns application data, and nil once the server sent `close_notify`. It drops session tickets and follows a key update, answering one that asks for it. `close()` sends `close_notify` and closes the socket.
 - The client's randomness comes from `TLS.Client.random`, the platform's source by default. The client offers no session resumption, no early data and no client certificate; to a CertificateRequest it answers with an empty Certificate.
 
@@ -39,6 +40,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `TLS` (enum)
 - `TLS.Client` (struct)
+- `TLS.Client.Verification` (enum)
 - `TLS.Clock` (enum)
 - `TLS.Connection` (struct)
 - `TLS.Entropy` (struct)
