@@ -1,3 +1,5 @@
+internal import Byte
+internal import FIPS_180_4
 internal import IETF_RFC_3279
 internal import IETF_RFC_5280
 internal import IETF_RFC_5480
@@ -15,14 +17,17 @@ extension TLS {
 extension TLS.Signature {
     static let schemes: [IETF.RFC.`8446`.Extension.SignatureScheme] = [
         .ecdsaSecp256r1Sha256,
+        .ecdsaSecp384r1Sha384,
         .rsaPssRsaeSha256,
         .rsaPssRsaeSha384,
         .rsaPkcs1Sha256,
         .rsaPkcs1Sha384,
+        .rsaPkcs1Sha512,
     ]
 
     static let handshake: [IETF.RFC.`8446`.Extension.SignatureScheme] = [
         .ecdsaSecp256r1Sha256,
+        .ecdsaSecp384r1Sha384,
         .rsaPssRsaeSha256,
         .rsaPssRsaeSha384,
     ]
@@ -48,12 +53,45 @@ extension TLS.Signature {
         default:
             guard
                 let algorithm = try? IETF.RFC.`5758`.Signature(certificate.signatureAlgorithm),
-                algorithm == .ecdsaWithSHA256,
-                let p256 = Self.p256(key),
-                let value = try? IETF.RFC.`3279`.`Ecdsa-Sig-Value`(derEncoded: signature),
+                let digest = Self.digest(message, hash: algorithm)
+            else { return false }
+            return Self.ecdsa(signature, digest: digest, key: key)
+        }
+    }
+
+    static func digest(_ message: [UInt8], hash algorithm: IETF.RFC.`5758`.Signature) -> [UInt8]? {
+        let bytes = message.map(Byte.init(_:))
+        switch algorithm {
+        case .ecdsaWithSHA256: return NIST.FIPS.`180`.`4`.SHA256.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA384: return NIST.FIPS.`180`.`4`.SHA384.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA512: return NIST.FIPS.`180`.`4`.SHA512.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA224, .dsaWithSHA224, .dsaWithSHA256: return nil
+        }
+    }
+
+    static func ecdsa(_ signature: [UInt8], digest: [UInt8], key: IETF.RFC.`5280`.SubjectPublicKeyInfo) -> Bool {
+        guard
+            let ec = try? IETF.RFC.`5480`.PublicKey(key),
+            case .uncompressed(let x, let y) = ec.point,
+            let value = try? IETF.RFC.`3279`.`Ecdsa-Sig-Value`(derEncoded: signature)
+        else { return false }
+        switch ec.curve {
+        case .secp256r1:
+            guard
+                let p256 = try? NIST.FIPS.`186`.`5`.ECDSA.P256.PublicKey(x: x, y: y),
                 let signature = try? NIST.FIPS.`186`.`5`.ECDSA.P256.Signature(r: value.r, s: value.s)
             else { return false }
-            return p256.isValidSignature(signature, for: message)
+            return p256.isValidSignature(signature, digest: digest)
+
+        case .secp384r1:
+            guard
+                let p384 = try? NIST.FIPS.`186`.`5`.ECDSA.P384.PublicKey(x: x, y: y),
+                let signature = try? NIST.FIPS.`186`.`5`.ECDSA.P384.Signature(r: value.r, s: value.s)
+            else { return false }
+            return p384.isValidSignature(signature, digest: digest)
+
+        default:
+            return false
         }
     }
 
@@ -66,11 +104,19 @@ extension TLS.Signature {
         switch scheme {
         case .ecdsaSecp256r1Sha256:
             guard
-                let p256 = Self.p256(key),
-                let value = try? IETF.RFC.`3279`.`Ecdsa-Sig-Value`(derEncoded: signature),
-                let signature = try? NIST.FIPS.`186`.`5`.ECDSA.P256.Signature(r: value.r, s: value.s)
+                let ec = try? IETF.RFC.`5480`.PublicKey(key),
+                ec.curve == .secp256r1,
+                let digest = Self.digest(content, hash: .ecdsaWithSHA256)
             else { return false }
-            return p256.isValidSignature(signature, for: content)
+            return Self.ecdsa(signature, digest: digest, key: key)
+
+        case .ecdsaSecp384r1Sha384:
+            guard
+                let ec = try? IETF.RFC.`5480`.PublicKey(key),
+                ec.curve == .secp384r1,
+                let digest = Self.digest(content, hash: .ecdsaWithSHA384)
+            else { return false }
+            return Self.ecdsa(signature, digest: digest, key: key)
 
         case .rsaPssRsaeSha256, .rsaPssRsaeSha384:
             guard
@@ -83,15 +129,6 @@ extension TLS.Signature {
         default:
             return false
         }
-    }
-
-    static func p256(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) -> NIST.FIPS.`186`.`5`.ECDSA.P256.PublicKey? {
-        guard
-            let ec = try? IETF.RFC.`5480`.PublicKey(key),
-            ec.curve == .secp256r1,
-            case .uncompressed(let x, let y) = ec.point
-        else { return nil }
-        return try? NIST.FIPS.`186`.`5`.ECDSA.P256.PublicKey(x: x, y: y)
     }
 
     static func der(_ identifier: IETF.RFC.`5280`.AlgorithmIdentifier) throws(ISO.`8824`.Error) -> [UInt8] {

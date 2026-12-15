@@ -150,3 +150,38 @@ extension TLS.Client.Test.`Edge Case` {
         }
     }
 }
+
+extension TLS.Client.Test.Unit {
+    @Test
+    func `A handshake over a P-384 chain signed with ecdsa-with-SHA384 verifies ecdsa_secp384r1_sha384`() async throws {
+        let session = TLS.Fixture.Session.p384
+        let result = try await TLS.Client.Test.run(session, client: TLS.Client.Test.client(TLS.Fixture.p384Root))
+        #expect(result.protocol == IETF.RFC.`7301`.ProtocolIdentifier.http1_1)
+        #expect(result.reply == Array("olleh\n".utf8))
+        #expect(result.sent == TLS.Fixture.Session.octets(session.client))
+    }
+
+    @Test
+    func `A handshake over an RSA leaf signed with sha512WithRSAEncryption is accepted`() async throws {
+        let session = TLS.Fixture.Session.sha512
+        let result = try await TLS.Client.Test.run(session, client: TLS.Client.Test.client(TLS.Fixture.sha512Root))
+        #expect(result.protocol == IETF.RFC.`7301`.ProtocolIdentifier.http1_1)
+        #expect(result.reply == Array("olleh\n".utf8))
+        #expect(result.sent == TLS.Fixture.Session.octets(session.client))
+    }
+}
+
+extension TLS.Client.Test.`Edge Case` {
+    @Test(arguments: [
+        (TLS.Fixture.Session.p384Flipped, TLS.Fixture.p384Root),
+        (TLS.Fixture.Session.sha512Flipped, TLS.Fixture.sha512Root),
+    ])
+    func `A chain with one flipped signature byte is refused`(_ session: TLS.Fixture.Session, _ root: Swift.String) async throws {
+        await #expect {
+            _ = try await TLS.Client.Test.run(session, client: TLS.Client.Test.client(root))
+        } throws: { error in
+            guard case TLS.Error.certificate(.path) = error else { return false }
+            return true
+        }
+    }
+}

@@ -100,3 +100,21 @@ extension TLS.Trust.Test.`Edge Case` {
         }
     }
 }
+
+extension TLS.Trust.Test.Unit {
+    @Test
+    func `A P-384 chain signed with ecdsa-with-SHA384 and an RSA leaf signed with SHA-512 validate`() throws {
+        let p384 = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.p384Root)])
+        try p384.validate(
+            [try TLS.Fixture.certificate(TLS.Fixture.p384Leaf), try TLS.Fixture.certificate(TLS.Fixture.p384Intermediate)],
+            for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+            at: TLS.Fixture.time()
+        )
+        let sha512 = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.sha512Root)])
+        try sha512.validate(
+            [try TLS.Fixture.certificate(TLS.Fixture.sha512Leaf)],
+            for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+            at: TLS.Fixture.time()
+        )
+    }
+}
