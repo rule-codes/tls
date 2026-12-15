@@ -8,6 +8,8 @@ extension TLS {
 
         public var protocols: [IETF.RFC.`7301`.ProtocolIdentifier]
 
+        public var identity: Identity?
+
         public var random: any Random.Generator
 
         public var time: @Sendable () -> IETF.RFC.`5280`.Time?
@@ -15,11 +17,13 @@ extension TLS {
         public init(
             verification: Verification,
             protocols: [IETF.RFC.`7301`.ProtocolIdentifier] = [.http1_1],
+            identity: Identity? = nil,
             random: any Random.Generator = TLS.Entropy(),
             time: @escaping @Sendable () -> IETF.RFC.`5280`.Time? = TLS.Clock.now
         ) {
             self.verification = verification
             self.protocols = protocols
+            self.identity = identity
             self.random = random
             self.time = time
         }

@@ -54,9 +54,9 @@ extension TLS.Handshake {
 
         let negotiated = try await encryptedExtensions(&channel)
         var message = try await next(&channel)
-        var requested: [Byte]?
+        var requested: IETF.RFC.`8446`.Handshake.CertificateRequest?
         if message.type == .certificateRequest {
-            requested = try certificateRequestContext(message)
+            requested = try certificateRequest(message)
             transcript.append(message)
             message = try await next(&channel)
         }
@@ -80,14 +80,7 @@ extension TLS.Handshake {
 
         channel.writer = try TLS.Cipher(secret: clientSecret)
         if let requested {
-            let empty: IETF.RFC.`8446`.Handshake.Certificate
-            do throws(IETF.RFC.`8446`.Handshake.Certificate.Error) {
-                empty = try IETF.RFC.`8446`.Handshake.Certificate(certificateRequestContext: requested, certificateList: [])
-            } catch {
-                throw .aborted(.internalError)
-            }
-            transcript.append(empty.message)
-            try await channel.send(empty.message.bytes, type: .handshake)
+            try await authenticate(requested, &channel)
         }
         let verify = try verifyData(secret: clientSecret)
         let finished: IETF.RFC.`8446`.Handshake.Finished
@@ -212,12 +205,70 @@ extension TLS.Handshake {
         return selected
     }
 
-    func certificateRequestContext(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) -> [Byte] {
+    func certificateRequest(
+        _ message: IETF.RFC.`8446`.Handshake.Message
+    ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.CertificateRequest {
         do throws(IETF.RFC.`8446`.Handshake.CertificateRequest.Error) {
-            return try IETF.RFC.`8446`.Handshake.CertificateRequest(binary: message.body).certificateRequestContext
+            return try IETF.RFC.`8446`.Handshake.CertificateRequest(binary: message.body)
         } catch {
             throw .aborted(.decodeError)
         }
+    }
+
+    func schemes(
+        of request: IETF.RFC.`8446`.Handshake.CertificateRequest
+    ) throws(TLS.Error) -> [IETF.RFC.`8446`.Extension.SignatureScheme] {
+        guard let data = request.extensions.first(where: { $0.type == .signatureAlgorithms }) else {
+            throw .aborted(.missingExtension)
+        }
+        do throws(IETF.RFC.`8446`.Extension.SignatureAlgorithms.Error) {
+            return try IETF.RFC.`8446`.Extension.SignatureAlgorithms(binary: data.data).supportedSignatureAlgorithms
+        } catch {
+            throw .aborted(.decodeError)
+        }
+    }
+
+    mutating func authenticate(
+        _ request: IETF.RFC.`8446`.Handshake.CertificateRequest,
+        _ channel: inout TLS.Channel
+    ) async throws(TLS.Error) {
+        let scheme = IETF.RFC.`8446`.Extension.SignatureScheme.ecdsaSecp256r1Sha256
+        var identity = client.identity
+        if try !schemes(of: request).contains(scheme) {
+            identity = nil
+        }
+        let certificate: IETF.RFC.`8446`.Handshake.Certificate
+        do throws(IETF.RFC.`8446`.Handshake.Certificate.Error) {
+            let entries = try (identity?.certificates ?? []).map {
+                (octets: [UInt8]) throws(IETF.RFC.`8446`.Handshake.Certificate.Error) in
+                try IETF.RFC.`8446`.Handshake.Certificate.Entry(certificateData: TLS.Suite.bytes(octets))
+            }
+            certificate = try IETF.RFC.`8446`.Handshake.Certificate(
+                certificateRequestContext: request.certificateRequestContext,
+                certificateList: entries
+            )
+        } catch {
+            throw .aborted(.internalError)
+        }
+        transcript.append(certificate.message)
+        try await channel.send(certificate.message.bytes, type: .handshake)
+        guard let identity else { return }
+
+        let content = IETF.RFC.`8446`.Handshake.CertificateVerify.content(
+            .client,
+            transcriptHash: transcript.hash(using: TLS.Suite.witness)
+        )
+        let verify: IETF.RFC.`8446`.Handshake.CertificateVerify
+        do {
+            verify = try IETF.RFC.`8446`.Handshake.CertificateVerify(
+                algorithm: scheme,
+                signature: TLS.Suite.bytes(TLS.Signature.sign(TLS.Suite.octets(content), key: identity.key))
+            )
+        } catch {
+            throw .aborted(.internalError)
+        }
+        transcript.append(verify.message)
+        try await channel.send(verify.message.bytes, type: .handshake)
     }
 
     func certificate(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) -> IETF.RFC.`5280`.SubjectPublicKeyInfo {

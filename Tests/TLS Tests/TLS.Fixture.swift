@@ -236,3 +236,62 @@ extension TLS.Fixture {
         -----END CERTIFICATE-----
         """
 }
+
+extension TLS.Fixture {
+    static let authenticationRoot = """
+        -----BEGIN CERTIFICATE-----
+        MIIBrjCCAVWgAwIBAgIUUWoJmcRVpdzWqzFLafKziA5dlNgwCgYIKoZIzj0EAwIw
+        JDEiMCAGA1UEAwwZVExTIFRlc3QgQ2xpZW50IEF1dGggUm9vdDAgFw0yNjEyMTUy
+        MjU5MTNaGA8yMTI2MTEyMTIyNTkxM1owJDEiMCAGA1UEAwwZVExTIFRlc3QgQ2xp
+        ZW50IEF1dGggUm9vdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJj0SZ2eGtBN
+        Q0DU6zhTp4lOcFCYZtdLy8HYR2KwxlzyI3tip/vRjslPw6OOutB3NOvReAKd61kf
+        Ea2/hkuF7z2jYzBhMB0GA1UdDgQWBBTQNaFTk4S3CswyCrDrqPmgCdwJyTAfBgNV
+        HSMEGDAWgBTQNaFTk4S3CswyCrDrqPmgCdwJyTAPBgNVHRMBAf8EBTADAQH/MA4G
+        A1UdDwEB/wQEAwIBBjAKBggqhkjOPQQDAgNHADBEAiAMBLyXQwD3Xa/i0uf6bzlJ
+        FztAUDmAvExa4ciWs0p1qQIgZUH9y1eAHg2g205qY/e+H6X0HhGk/9KDz51Qxqdl
+        80I=
+        -----END CERTIFICATE-----
+        """
+
+    static let clientCertificate = """
+        -----BEGIN CERTIFICATE-----
+        MIIBtjCCAV2gAwIBAgIUeElvyZlC7dgGssEP5sPsVkLqsaowCgYIKoZIzj0EAwIw
+        JDEiMCAGA1UEAwwZVExTIFRlc3QgQ2xpZW50IEF1dGggUm9vdDAgFw0yNjEyMTUy
+        MjU5MTNaGA8yMTI2MTEyMTIyNTkxM1owGjEYMBYGA1UEAwwPVExTIFRlc3QgQ2xp
+        ZW50MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEZZb82rixvOxojC7rQgBp7i9X
+        M1URRIKwoofR9fqDP1tvZyTyzJRglQmk0lt1duzWXhj6i2a2kBrdJmiTjNjmEqN1
+        MHMwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwEwYDVR0lBAwwCgYIKwYB
+        BQUHAwIwHQYDVR0OBBYEFNe76SFBLhoh3OBl5jtnwAx9Qc3OMB8GA1UdIwQYMBaA
+        FNA1oVOThLcKzDIKsOuo+aAJ3AnJMAoGCCqGSM49BAMCA0cAMEQCIE176HwIIoMw
+        JGqkjqnCy8vX5Pz/RlQCDMvy839Tqyr7AiBsYZ6Q2aY+FABZxKwekyN/Riivmdu1
+        BrD9R4AZa8aqGA==
+        -----END CERTIFICATE-----
+        """
+
+    static let clientKey = """
+        -----BEGIN PRIVATE KEY-----
+        MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg3mOm0j7CKnSHWKrr
+        q8Kypn1zt1TVI3wHM3z48lvS/IKhRANCAARllvzauLG87GiMLutCAGnuL1czVRFE
+        grCih9H1+oM/W29nJPLMlGCVCaTSW3V27NZeGPqLZraQGt0maJOM2OYS
+        -----END PRIVATE KEY-----
+        """
+
+    static let rsaKey = """
+        -----BEGIN PRIVATE KEY-----
+        MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBALvJKEO69GWhfsGx
+        zK045CpdWTzCZikfG0BtUAh4oGgepqRVHy2H6gEV+YayQHdoqFoph3lYmvEJ2L16
+        PJ6WiisVBqFrhuxx1nKaHGxNlyxsn+roKoq5uY0pouQGmaV43IvgrWFc7PUwDpSd
+        KwaiWo7VSnpCv6GphXTsvSubWbBrAgMBAAECgYBqf7sGLpFM0jpBP8UEuK8uF6L0
+        govN5oZeE6DALSlL45Y+vMfh2qMr2nqZmZ5WGlTgTY03lLjK2vrA+wJGLrpMm8/3
+        TuDpRCkw8yEgH41h6aRdNv2Ry2twruloC1kKfFA9tPHCoGqeSNQM2h9CMgw+6wmR
+        qMy0PqD3zLgL2wmxAQJBAOO4kYOl8oeGj/K5lL49SHsrO/Q3WFJAsqGOCLav2itP
+        1P8AYJdEJsqW3IQlJ+KwtxpmBxw0VDN4KZDV17dmruMCQQDTGwRXrXSlTvfywA0A
+        4G/2Qu9X1Eecf5pSkFh4IS+M15U772cilDUUyJGKHgef75gX2D13OTjirO7qST0O
+        q2bZAkApCFvoDeHqu7t6cCg2M1K5JuwxsDtQ7umBJNe7G2rDfSoTHN1KxHP88zwe
+        75cFSPRlZFcJpQA7Gf7bYzzwhicjAkEAnZvBHTiaKsUPZwQtcScfUAtfKAKLyHKY
+        I+YyttWH664Uc9/j7zQZgT/RMP4EkUrPEZZXJYjqSIn2AaLWW/pp2QJACNSK7skm
+        EWy1usx/va6RT/HJgBGmdxWKhWu7rbkMUEPiS8us0R+VEaV1b6xI+dUjhPi/24KK
+        tNHlhPjeaSM/Vg==
+        -----END PRIVATE KEY-----
+        """
+}

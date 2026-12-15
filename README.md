@@ -32,7 +32,8 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - When the handshake fails, the client sends the fatal alert that names the cause, closes the socket and throws `TLS.Error`. A refused chain is `TLS.Error.certificate`, with the reason as a `TLS.Trust.Error`.
 - `TLS.Trust(pem:)` reads trusted roots from PEM text the caller gives (RFC 7468), such as a root file of a database server. `TLS.Trust.platform()` reads the first of `TLS.Trust.bundles` that exists, a PEM file of the platform's trusted roots. A certificate in it that does not decode is left out.
 - `TLS.Connection.read()` returns application data, and nil once the server sent `close_notify`. It drops session tickets and follows a key update, answering one that asks for it. `close()` sends `close_notify` and closes the socket.
-- The client's randomness comes from `TLS.Client.random`, the platform's source by default. The client offers no session resumption, no early data and no client certificate; to a CertificateRequest it answers with an empty Certificate.
+- The client's randomness comes from `TLS.Client.random`, the platform's source by default. The client offers no session resumption and no early data.
+- `TLS.Client.identity` is the client's certificate chain and private key, for a server that asks for a client certificate (RFC 8446 sections 4.3.2, 4.4.2 and 4.4.3). To a CertificateRequest whose signature_algorithms hold ecdsa_secp256r1_sha256, the client answers with that chain and a CertificateVerify signed with that scheme, deterministically (RFC 6979). Without an identity, or when the server accepts no such signature, it answers with an empty Certificate; a server that requires a certificate then sends an alert, which `read()` throws. `TLS.Client.Identity(chain:key:)` reads the chain (label CERTIFICATE, leaf first) and the key (PRIVATE KEY, RFC 5958, or EC PRIVATE KEY, RFC 5915) from PEM text. Only a P-256 key is used: another key throws `TLS.Client.Identity.Error.unsupported` with its kind, and a key that is not the leaf's throws `.mismatch`.
 
 ## Interface
 
@@ -40,6 +41,9 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 
 - `TLS` (enum)
 - `TLS.Client` (struct)
+- `TLS.Client.Identity` (struct)
+- `TLS.Client.Identity.Error` (enum)
+- `TLS.Client.Identity.Kind` (enum)
 - `TLS.Client.Verification` (enum)
 - `TLS.Clock` (enum)
 - `TLS.Connection` (struct)

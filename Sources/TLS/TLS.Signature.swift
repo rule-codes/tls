@@ -131,6 +131,16 @@ extension TLS.Signature {
         }
     }
 
+    static func sign(
+        _ content: [UInt8],
+        key: NIST.FIPS.`186`.`5`.ECDSA.P256.PrivateKey
+    ) throws(ISO.`8824`.Error) -> [UInt8] {
+        let signature = key.signature(for: content)
+        var serializer = ISO.`8825`.DER.Serializer()
+        try serializer.serialize(IETF.RFC.`3279`.`Ecdsa-Sig-Value`(r: signature.r, s: signature.s))
+        return serializer.serializedBytes
+    }
+
     static func der(_ identifier: IETF.RFC.`5280`.AlgorithmIdentifier) throws(ISO.`8824`.Error) -> [UInt8] {
         var serializer = ISO.`8825`.DER.Serializer()
         try serializer.serialize(identifier)
