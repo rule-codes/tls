@@ -7,13 +7,13 @@ internal import IETF_RFC_9525
 internal import ISO_8824
 internal import ISO_8825
 internal import Random
+internal import Stream
 
 extension TLS {
     struct Handshake {
         let client: TLS.Client
         let reference: IETF.RFC.`9525`.Reference
         var transcript = IETF.RFC.`8446`.KeySchedule.Transcript()
-        var messages = IETF.RFC.`8446`.Handshake.Reader()
         var generator: any Random.Generator
 
         init(client: TLS.Client, reference: IETF.RFC.`9525`.Reference) {
@@ -27,73 +27,113 @@ extension TLS {
 extension TLS.Handshake {
     typealias Schedule = IETF.RFC.`8446`.KeySchedule
 
-    mutating func run(_ channel: inout TLS.Channel) async throws(TLS.Error) -> IETF.RFC.`7301`.ProtocolIdentifier? {
-        let secret = try random(X25519.length)
+    mutating func run<Reader: Stream.Reader & ~Copyable, Writer: Stream.Writer & ~Copyable>(
+        _ reader: inout TLS.Reader<Reader>,
+        _ writer: inout TLS.Writer<Writer>
+    ) async throws(TLS.Failure<Reader.Failure>) -> IETF.RFC.`7301`.ProtocolIdentifier?
+    where Reader.End == Void, Writer.End == Void, Reader.Failure == Writer.Failure {
+        typealias Failure = TLS.Failure<Reader.Failure>
+
+        let secret = try Failure.lifting { () throws(TLS.Error) in try random(X25519.length) }
+        try await writer.send(try Failure.lifting { () throws(TLS.Error) in try hello(secret: secret) })
+
+        let hello = try await reader.message()
+        let agreed = try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
+            guard pending == 0 else { throw .aborted(.unexpectedMessage) }
+            return try agree(on: hello, secret: secret)
+        }
+        reader.records.decoder.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.server) }
+
+        let extensions = try await reader.message()
+        let negotiated = try Failure.lifting { () throws(TLS.Error) in try encryptedExtensions(extensions) }
+        var message = try await reader.message()
+        var requested: IETF.RFC.`8446`.Handshake.CertificateRequest?
+        if message.type == .certificateRequest {
+            requested = try Failure.lifting { () throws(TLS.Error) in try certificateRequest(message) }
+            transcript.append(message)
+            message = try await reader.message()
+        }
+        let leaf = try Failure.lifting { () throws(TLS.Error) in try certificate(message) }
+        transcript.append(message)
+        let verify = try await reader.message()
+        try Failure.lifting { () throws(TLS.Error) in try certificateVerify(verify, key: leaf) }
+        let last = try await reader.message()
+        let application = try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
+            try finished(last, secret: agreed.server)
+            guard pending == 0 else { throw .aborted(.unexpectedMessage) }
+            return try application(after: agreed.secret)
+        }
+        reader.records.decoder.cipher = application.server
+        reader.records.decoder.finished = true
+
+        writer.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.client) }
+        for answer in try Failure.lifting({ () throws(TLS.Error) in try answers(to: requested, secret: agreed.client) }) {
+            try await writer.send(answer)
+        }
+        writer.cipher = application.client
+        return negotiated
+    }
+}
+
+extension TLS.Handshake {
+
+    private mutating func hello(secret: [UInt8]) throws(TLS.Error) -> [Byte] {
         let hello = try clientHello(random: try random(32), share: X25519.publicKey(for: secret))
         transcript.append(hello.message)
-        try await channel.send(hello.message.bytes, type: .handshake)
+        return hello.message.bytes
+    }
 
-        let serverHello = try await self.serverHello(&channel)
-        guard let shared = X25519.sharedSecret(privateKey: secret, publicKey: try share(of: serverHello)) else {
+    private mutating func agree(
+        on message: IETF.RFC.`8446`.Handshake.Message,
+        secret: [UInt8]
+    ) throws(TLS.Error) -> Agreed {
+        let hello = try serverHello(message)
+        guard let shared = X25519.sharedSecret(privateKey: secret, publicKey: try share(of: hello)) else {
             throw .aborted(.illegalParameter)
         }
         let witness = TLS.Suite.witness
-        let handshakeSecret: [Byte]
-        let clientSecret: [Byte]
-        let serverSecret: [Byte]
         do throws(Schedule.HkdfLabel.Error) {
             let derived = try Schedule.derivedSecret(witness, secret: Schedule.earlySecret(witness))
-            handshakeSecret = Schedule.handshakeSecret(witness, previousDerived: derived, sharedSecret: TLS.Suite.bytes(shared))
+            let secret = Schedule.handshakeSecret(witness, previousDerived: derived, sharedSecret: TLS.Suite.bytes(shared))
             let hash = transcript.hash(using: witness)
-            clientSecret = try Schedule.clientHandshakeTrafficSecret(witness, handshakeSecret: handshakeSecret, transcriptHash: hash)
-            serverSecret = try Schedule.serverHandshakeTrafficSecret(witness, handshakeSecret: handshakeSecret, transcriptHash: hash)
+            return Agreed(
+                secret: secret,
+                client: try Schedule.clientHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash),
+                server: try Schedule.serverHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash)
+            )
         } catch {
             throw .aborted(.internalError)
         }
-        channel.reader = try TLS.Cipher(secret: serverSecret)
+    }
 
-        let negotiated = try await encryptedExtensions(&channel)
-        var message = try await next(&channel)
-        var requested: IETF.RFC.`8446`.Handshake.CertificateRequest?
-        if message.type == .certificateRequest {
-            requested = try certificateRequest(message)
-            transcript.append(message)
-            message = try await next(&channel)
-        }
-        let leaf = try certificate(message)
-        transcript.append(message)
-        try certificateVerify(try await next(&channel), key: leaf)
-        try finished(try await next(&channel), secret: serverSecret)
-        guard messages.pending == 0 else { throw .aborted(.unexpectedMessage) }
-
-        let applicationClient: [Byte]
-        let applicationServer: [Byte]
+    private func application(after handshakeSecret: [Byte]) throws(TLS.Error) -> (client: TLS.Cipher, server: TLS.Cipher) {
+        let witness = TLS.Suite.witness
+        let client: [Byte]
+        let server: [Byte]
         do throws(Schedule.HkdfLabel.Error) {
             let derived = try Schedule.derivedSecret(witness, secret: handshakeSecret)
             let secret = Schedule.masterSecret(witness, previousDerived: derived)
             let hash = transcript.hash(using: witness)
-            applicationClient = try Schedule.clientApplicationTrafficSecret0(witness, masterSecret: secret, transcriptHash: hash)
-            applicationServer = try Schedule.serverApplicationTrafficSecret0(witness, masterSecret: secret, transcriptHash: hash)
+            client = try Schedule.clientApplicationTrafficSecret0(witness, masterSecret: secret, transcriptHash: hash)
+            server = try Schedule.serverApplicationTrafficSecret0(witness, masterSecret: secret, transcriptHash: hash)
         } catch {
             throw .aborted(.internalError)
         }
+        return (try TLS.Cipher(secret: client), try TLS.Cipher(secret: server))
+    }
 
-        channel.writer = try TLS.Cipher(secret: clientSecret)
-        if let requested {
-            try await authenticate(requested, &channel)
-        }
-        let verify = try verifyData(secret: clientSecret)
-        let finished: IETF.RFC.`8446`.Handshake.Finished
+    private mutating func answers(
+        to request: IETF.RFC.`8446`.Handshake.CertificateRequest?,
+        secret: [Byte]
+    ) throws(TLS.Error) -> [[Byte]] {
+        var answers = try request.map { request throws(TLS.Error) in try authenticate(request) } ?? []
+        let verify = try verifyData(secret: secret)
         do throws(IETF.RFC.`8446`.Handshake.Finished.Error) {
-            finished = try IETF.RFC.`8446`.Handshake.Finished(verifyData: verify)
+            answers.append(try IETF.RFC.`8446`.Handshake.Finished(verifyData: verify).message.bytes)
         } catch {
             throw .aborted(.internalError)
         }
-        try await channel.send(finished.message.bytes, type: .handshake)
-
-        channel.reader = try TLS.Cipher(secret: applicationServer)
-        channel.writer = try TLS.Cipher(secret: applicationClient)
-        return negotiated
+        return answers
     }
 }
 
@@ -141,8 +181,9 @@ extension TLS.Handshake {
         }
     }
 
-    mutating func serverHello(_ channel: inout TLS.Channel) async throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ServerHello {
-        let message = try await next(&channel)
+    mutating func serverHello(
+        _ message: IETF.RFC.`8446`.Handshake.Message
+    ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ServerHello {
         guard message.type == .serverHello else { throw .aborted(.unexpectedMessage) }
         let hello: IETF.RFC.`8446`.Handshake.ServerHello
         do throws(IETF.RFC.`8446`.Handshake.ServerHello.Error) {
@@ -163,7 +204,6 @@ extension TLS.Handshake {
             throw .aborted(.decodeError)
         }
         guard selected.selectedVersion == .tls1_3 else { throw .aborted(.illegalParameter) }
-        guard messages.pending == 0 else { throw .aborted(.unexpectedMessage) }
         transcript.append(message)
         return hello
     }
@@ -184,8 +224,9 @@ extension TLS.Handshake {
         return TLS.Suite.octets(share.serverShare.keyExchange)
     }
 
-    mutating func encryptedExtensions(_ channel: inout TLS.Channel) async throws(TLS.Error) -> IETF.RFC.`7301`.ProtocolIdentifier? {
-        let message = try await next(&channel)
+    mutating func encryptedExtensions(
+        _ message: IETF.RFC.`8446`.Handshake.Message
+    ) throws(TLS.Error) -> IETF.RFC.`7301`.ProtocolIdentifier? {
         guard message.type == .encryptedExtensions else { throw .aborted(.unexpectedMessage) }
         let extensions: IETF.RFC.`8446`.Handshake.EncryptedExtensions
         do throws(IETF.RFC.`8446`.Handshake.EncryptedExtensions.Error) {
@@ -229,9 +270,8 @@ extension TLS.Handshake {
     }
 
     mutating func authenticate(
-        _ request: IETF.RFC.`8446`.Handshake.CertificateRequest,
-        _ channel: inout TLS.Channel
-    ) async throws(TLS.Error) {
+        _ request: IETF.RFC.`8446`.Handshake.CertificateRequest
+    ) throws(TLS.Error) -> [[Byte]] {
         let scheme = IETF.RFC.`8446`.Extension.SignatureScheme.ecdsaSecp256r1Sha256
         var identity = client.identity
         if try !schemes(of: request).contains(scheme) {
@@ -251,8 +291,7 @@ extension TLS.Handshake {
             throw .aborted(.internalError)
         }
         transcript.append(certificate.message)
-        try await channel.send(certificate.message.bytes, type: .handshake)
-        guard let identity else { return }
+        guard let identity else { return [certificate.message.bytes] }
 
         let content = IETF.RFC.`8446`.Handshake.CertificateVerify.content(
             .client,
@@ -268,7 +307,7 @@ extension TLS.Handshake {
             throw .aborted(.internalError)
         }
         transcript.append(verify.message)
-        try await channel.send(verify.message.bytes, type: .handshake)
+        return [certificate.message.bytes, verify.message.bytes]
     }
 
     func certificate(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) -> IETF.RFC.`5280`.SubjectPublicKeyInfo {
@@ -355,28 +394,5 @@ extension TLS.Handshake {
             difference |= left.underlying ^ right.underlying
         }
         return difference == 0
-    }
-
-    mutating func next(_ channel: inout TLS.Channel) async throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.Message {
-        while true {
-            if let message = try TLS.Connection.next(&messages) {
-                return message
-            }
-            guard let record = try await channel.record() else { throw .closed }
-            switch record.type {
-            case .handshake:
-                messages.append(record.content)
-
-            case .changeCipherSpec where channel.reader == nil:
-                continue
-
-            case .alert:
-                guard record.content.count == 2 else { throw .aborted(.decodeError) }
-                throw .alert(IETF.RFC.`8446`.Alert.Description(rawValue: record.content[1].underlying))
-
-            default:
-                throw .aborted(.unexpectedMessage)
-            }
-        }
     }
 }

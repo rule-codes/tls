@@ -2,10 +2,8 @@ import IETF_RFC_1123
 import IETF_RFC_7301
 import IETF_RFC_791
 import IETF_RFC_9525
-import IO
-import Kernel
-import Socket
-import Socket_Event
+import Stream
+import Stream_Test_Support
 import TLS
 import Testing
 
@@ -26,64 +24,34 @@ extension TLS.Client.Test {
         )
     }
 
-    static func serve(_ session: TLS.Fixture.Session, on listener: Socket.TCP.Listener) async throws -> [UInt8] {
-        let connection = try await listener.accept()
-        if session.prelude {
-            var request: [UInt8] = []
-            while request.count < TLS.Fixture.Session.request.count {
-                let bytes = try await connection.bytes(atMost: TLS.Fixture.Session.request.count - request.count)
-                guard !bytes.isEmpty else { break }
-                request += bytes
-            }
-            guard request == TLS.Fixture.Session.request else { return request }
-            try await connection.send([UInt8(ascii: "S")])
-        }
-        var received: [UInt8] = []
-        while received.count < 5 || received.count < 5 + (Int(received[3]) << 8 | Int(received[4])) {
-            let bytes = try await connection.bytes()
-            guard !bytes.isEmpty else { break }
-            received += bytes
-        }
-        try await connection.send(TLS.Fixture.Session.octets(session.server))
-        while true {
-            let bytes = try await connection.bytes()
-            guard !bytes.isEmpty else { break }
-            received += bytes
-        }
-        await connection.close()
-        return received
-    }
-
     static func run(
         _ session: TLS.Fixture.Session,
         client: TLS.Client,
         reference: IETF.RFC.`9525`.Reference? = nil
     ) async throws -> (protocol: IETF.RFC.`7301`.ProtocolIdentifier?, reply: [UInt8], sent: [UInt8]) {
-        let server = try IO<Socket.Capabilities>.events()
-        let io = try IO<Socket.Capabilities>.events()
-        let listener = try await Socket.TCP.Listener.bound(to: Kernel.Socket.Address.IPv4.loopback(port: 0), io: server)
-        let port = try await listener.port()
-        async let served = serve(session, on: listener)
-        let socket = try await Socket.TCP.Connection.connect(to: Kernel.Socket.Address.IPv4.loopback(port: port), io: io)
+        var ends = Stream.Memory.pair(capacity: 65_536)
+        var server = ends.second
+        async let served = TLS.Fixture.serve(session, on: &server)
         if session.prelude {
-            try await socket.send(TLS.Fixture.Session.request)
-            #expect(try await socket.bytes(atMost: 1) == [UInt8(ascii: "S")])
+            try await ends.first.writer.send(TLS.Fixture.Session.request)
+            #expect(try await ends.first.reader.octets(atMost: 1) == [UInt8(ascii: "S")])
         }
-        var connection: TLS.Connection
+        let connection: TLS.Connection<Stream.Memory.Reader, Stream.Memory.Writer>
         do {
-            connection = try await client.connect(socket, to: reference ?? .dns(IETF.RFC.`1123`.Domain("server.test")))
+            connection = try await client.connect(ends.first, to: reference ?? .dns(IETF.RFC.`1123`.Domain("server.test")))
         } catch {
-            _ = try await served
+            _ = await served
             throw error
         }
         let negotiated = connection.negotiated
-        try await connection.write(Array("hello\n".utf8).map { Byte($0) })
+        var stream = connection.stream
+        try await stream.writer.send(Array("hello\n".utf8))
         var reply: [UInt8] = []
-        while !reply.contains(UInt8(ascii: "\n")), let bytes = try await connection.read() {
-            reply += bytes.map(\.underlying)
-        }
-        await connection.close()
-        return (negotiated, reply, try await served)
+        while !reply.contains(UInt8(ascii: "\n")), let octets = try await stream.reader.octets() { reply += octets }
+        try await stream.writer.finish()
+        let sent = await served
+        await stream.reader.close()
+        return (negotiated, reply, sent)
     }
 }
 
@@ -145,7 +113,7 @@ extension TLS.Client.Test.`Edge Case` {
         await #expect {
             _ = try await TLS.Client.Test.run(.ecdsa, client: TLS.Client.Test.client(TLS.Fixture.rsaRoot))
         } throws: { error in
-            guard case TLS.Error.certificate(.unknownIssuer) = error else { return false }
+            guard case TLS.Failure<Stream.Memory.Failure>.right(.certificate(.unknownIssuer)) = error else { return false }
             return true
         }
     }
@@ -180,7 +148,7 @@ extension TLS.Client.Test.`Edge Case` {
         await #expect {
             _ = try await TLS.Client.Test.run(session, client: TLS.Client.Test.client(root))
         } throws: { error in
-            guard case TLS.Error.certificate(.path) = error else { return false }
+            guard case TLS.Failure<Stream.Memory.Failure>.right(.certificate(.path)) = error else { return false }
             return true
         }
     }

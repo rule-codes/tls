@@ -1,134 +1,46 @@
 public import IETF_RFC_7301
-internal import IETF_RFC_8446
 public import IETF_RFC_9525
-public import Socket
+public import Stream
 
 extension TLS {
-    public struct Connection: ~Copyable {
-        var channel: TLS.Channel
+    @frozen
+    public struct Connection<Reader: Stream.Reader & ~Copyable, Writer: Stream.Writer & ~Copyable>: ~Copyable
+    where Reader.End == Void, Writer.End == Void {
+        public var stream: Stream.Duplex<TLS.Reader<Reader>, TLS.Writer<Writer>>
 
         public let negotiated: IETF.RFC.`7301`.ProtocolIdentifier?
 
-        var closed = false
-
-        init(channel: consuming TLS.Channel, negotiated: IETF.RFC.`7301`.ProtocolIdentifier?) {
-            self.channel = channel
+        init(
+            stream: consuming Stream.Duplex<TLS.Reader<Reader>, TLS.Writer<Writer>>,
+            negotiated: IETF.RFC.`7301`.ProtocolIdentifier?
+        ) {
+            self.stream = stream
             self.negotiated = negotiated
         }
     }
 }
 
+extension TLS.Connection: Sendable where Reader: Sendable & ~Copyable, Writer: Sendable & ~Copyable {}
+
 extension TLS.Client {
-    public func connect(
-        _ socket: consuming Socket.TCP.Connection,
+    public func connect<Reader: Stream.Reader & ~Copyable, Writer: Stream.Writer & ~Copyable>(
+        _ below: consuming Stream.Duplex<Reader, Writer>,
         to reference: IETF.RFC.`9525`.Reference
-    ) async throws(TLS.Error) -> TLS.Connection {
-        var channel = TLS.Channel(socket)
+    ) async throws(TLS.Failure<Reader.Failure>) -> TLS.Connection<Reader, Writer>
+    where Reader.End == Void, Writer.End == Void, Reader.Failure == Writer.Failure {
+        let link = TLS.Link()
+        var reader = TLS.Reader(below.reader, cipher: nil, link: link)
+        var writer = TLS.Writer(below.writer, cipher: nil, link: link)
         let negotiated: IETF.RFC.`7301`.ProtocolIdentifier?
-        do throws(TLS.Error) {
+        do throws(TLS.Failure<Reader.Failure>) {
             var handshake = TLS.Handshake(client: self, reference: reference)
-            negotiated = try await handshake.run(&channel)
+            negotiated = try await handshake.run(&reader, &writer)
         } catch {
-            if let alert = error.alert {
-                try? await channel.send(IETF.RFC.`8446`.Alert.fatal(alert).bytes, type: .alert)
-            }
-            await channel.close()
+            if case .right(let fault) = error { link.fail(fault) }
+            await writer.close()
+            await reader.close()
             throw error
         }
-        return TLS.Connection(channel: channel, negotiated: negotiated)
-    }
-}
-
-extension TLS.Connection {
-    public mutating func read() async throws(TLS.Error) -> [Byte]? {
-        var messages = IETF.RFC.`8446`.Handshake.Reader()
-        while !closed {
-            guard let record = try await channel.record() else {
-                throw .closed
-            }
-            switch record.type {
-            case .applicationData:
-                guard !record.content.isEmpty else { continue }
-                return record.content
-
-            case .alert:
-                guard record.content.count == 2 else { throw .aborted(.decodeError) }
-                let description = IETF.RFC.`8446`.Alert.Description(rawValue: record.content[1].underlying)
-                guard description == .closeNotify else { throw .alert(description) }
-                closed = true
-
-            case .handshake:
-                messages.append(record.content)
-                while let message = try Self.next(&messages) {
-                    try await respond(to: message)
-                }
-
-            default:
-                throw .aborted(.unexpectedMessage)
-            }
-        }
-        return nil
-    }
-
-    public mutating func write(_ bytes: [Byte]) async throws(TLS.Error) {
-        try await channel.send(bytes, type: .applicationData)
-    }
-
-    public consuming func close() async {
-        try? await channel.send(IETF.RFC.`8446`.Alert.closeNotify.bytes, type: .alert)
-        await channel.close()
-    }
-
-    private mutating func respond(to message: IETF.RFC.`8446`.Handshake.Message) async throws(TLS.Error) {
-        switch message.type {
-        case .newSessionTicket:
-            return
-
-        case .keyUpdate:
-            let update: IETF.RFC.`8446`.Handshake.KeyUpdate
-            do throws(IETF.RFC.`8446`.Handshake.KeyUpdate.Error) {
-                update = try IETF.RFC.`8446`.Handshake.KeyUpdate(binary: message.body)
-            } catch {
-                throw .aborted(.decodeError)
-            }
-            channel.reader = try channel.reader?.next()
-            if update.requestUpdate == .updateRequested {
-                let answer = IETF.RFC.`8446`.Handshake.KeyUpdate(requestUpdate: .updateNotRequested)
-                try await channel.send(answer.message.bytes, type: .handshake)
-                channel.writer = try channel.writer?.next()
-            }
-
-        default:
-            throw .aborted(.unexpectedMessage)
-        }
-    }
-
-    static func next(
-        _ reader: inout IETF.RFC.`8446`.Handshake.Reader
-    ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.Message? {
-        do throws(IETF.RFC.`8446`.Handshake.Message.Error) {
-            return try reader.next()
-        } catch {
-            throw .aborted(.decodeError)
-        }
-    }
-}
-
-extension TLS.Error {
-    var alert: IETF.RFC.`8446`.Alert.Description? {
-        switch self {
-        case .aborted(let description): description
-
-        case .certificate(let failure):
-            switch failure {
-            case .unknownIssuer: .unknownCA
-            case .signature: .decryptError
-            case .unsupported: .unsupportedCertificate
-            case .path(.expired), .path(.notYetValid): .certificateExpired
-            case .empty, .malformed, .path, .identity: .badCertificate
-            }
-
-        case .socket, .random, .closed, .alert: nil
-        }
+        return TLS.Connection(stream: Stream.Duplex(reader: reader, writer: writer), negotiated: negotiated)
     }
 }

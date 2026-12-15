@@ -1,10 +1,8 @@
 import IETF_RFC_1123
 import IETF_RFC_7301
 import IETF_RFC_8446
-import IO
-import Kernel
-import Socket
-import Socket_Event
+import Stream
+import Stream_Test_Support
 import TLS
 import Testing
 
@@ -44,24 +42,23 @@ extension TLS.Client.Identity.Test.Unit {
 
 extension TLS.Client.Identity.Test.`Edge Case` {
     @Test
-    func `A server that requires a client certificate and gets an empty Certificate sends certificate_required`() async throws {
+    func `A server that requires a client certificate and gets an empty Certificate sends certificate_required, and then gets nothing more`() async throws {
         let session = TLS.Fixture.Session.unauthenticated
         let client = try TLS.Client.Identity.Test.client(identity: nil)
-        let server = try IO<Socket.Capabilities>.events()
-        let io = try IO<Socket.Capabilities>.events()
-        let listener = try await Socket.TCP.Listener.bound(to: Kernel.Socket.Address.IPv4.loopback(port: 0), io: server)
-        let port = try await listener.port()
-        async let served = TLS.Client.Test.serve(session, on: listener)
-        let socket = try await Socket.TCP.Connection.connect(to: Kernel.Socket.Address.IPv4.loopback(port: port), io: io)
-        var connection = try await client.connect(socket, to: .dns(IETF.RFC.`1123`.Domain("server.test")))
+        let ends = Stream.Memory.pair(capacity: 65_536)
+        var server = ends.second
+        async let served = TLS.Fixture.serve(session, on: &server)
+        let connection = try await client.connect(ends.first, to: .dns(IETF.RFC.`1123`.Domain("server.test")))
+        var stream = connection.stream
         await #expect {
-            _ = try await connection.read()
+            _ = try await stream.reader.octets()
         } throws: { error in
-            guard case TLS.Error.alert(let description) = error else { return false }
+            guard case TLS.Failure<Stream.Memory.Failure>.right(.alert(let description)) = error else { return false }
             return description == IETF.RFC.`8446`.Alert.Description.certificateRequired
         }
-        await connection.close()
-        #expect(try await served == TLS.Fixture.Session.octets(session.client))
+        await stream.close()
+        let closing = 24
+        #expect(await served == TLS.Fixture.Session.octets(session.client).dropLast(closing))
     }
 
     @Test

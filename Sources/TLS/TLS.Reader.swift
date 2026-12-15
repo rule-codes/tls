@@ -1,0 +1,136 @@
+internal import Cardinal
+internal import IETF_RFC_8446
+public import Stream
+
+extension TLS {
+    public struct Reader<Below: Stream.Reader & ~Copyable>: ~Copyable where Below.End == Void {
+        enum State {
+            case open, ended
+            case failed(TLS.Error)
+        }
+
+        var records: Stream.Messages<Below, TLS.Record.Decoder>
+        var messages = IETF.RFC.`8446`.Handshake.Reader()
+        var rest: ArraySlice<Byte> = []
+        var state = State.open
+        let link: TLS.Link
+
+        init(_ below: consuming Below, cipher: TLS.Cipher?, link: TLS.Link) {
+            let limit = Cardinal(UInt(TLS.Record.Decoder.limit))
+            self.records = Stream.Messages(
+                below,
+                TLS.Record.Decoder(cipher: cipher, finished: cipher != nil),
+                limit: limit,
+                piece: limit
+            )
+            self.link = link
+        }
+    }
+}
+
+extension TLS.Reader: Sendable where Below: Sendable & ~Copyable {}
+
+extension TLS.Reader: Stream.Reader where Below: ~Copyable {
+    public mutating func read(into output: inout OutputSpan<Byte>) async throws(TLS.Failure<Below.Failure>) -> Void? {
+        precondition(!output.isFull, "a read needs free capacity")
+        while rest.isEmpty {
+            if case .ended = state { return () }
+            let record = try await record()
+            do throws(TLS.Error) { try take(record) } catch { throw fail(error) }
+        }
+        while !output.isFull, let byte = rest.popFirst() { output.append(byte) }
+        return nil
+    }
+
+    public consuming func close() async { await records.surrender().close() }
+}
+
+extension TLS.Reader where Below: ~Copyable {
+    mutating func message() async throws(TLS.Failure<Below.Failure>) -> IETF.RFC.`8446`.Handshake.Message {
+        while true {
+            do throws(TLS.Error) {
+                if let message = try nextMessage() { return message }
+            } catch {
+                throw fail(error)
+            }
+            let record = try await record()
+            switch record.type {
+            case .handshake: messages.append(record.content)
+            case .alert: throw fail(Self.alert(record.content))
+            default: throw fail(.aborted(.unexpectedMessage))
+            }
+        }
+    }
+
+    private mutating func fail(_ error: TLS.Error) -> TLS.Failure<Below.Failure> {
+        state = .failed(error)
+        if case .cut = error {} else { link.fail(error) }
+        return .right(error)
+    }
+
+    private mutating func record() async throws(TLS.Failure<Below.Failure>) -> TLS.Record {
+        if case .failed(let error) = state { throw .right(error) }
+        let record: TLS.Record?
+        do throws(Stream.Messages<Below, TLS.Record.Decoder>.Failure) { record = try await records.next() } catch {
+            switch error {
+            case .below(let failure): throw .left(failure)
+            case .message(let failure): throw fail(failure)
+            case .limit: throw fail(.aborted(.recordOverflow))
+            }
+        }
+        guard let record else { throw fail(.cut) }
+        return record
+    }
+
+    private static func alert(_ content: [Byte]) -> TLS.Error {
+        guard content.count == 2 else { return .aborted(.decodeError) }
+        return .alert(IETF.RFC.`8446`.Alert.Description(rawValue: content[1].underlying))
+    }
+
+    private mutating func nextMessage() throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.Message? {
+        do throws(IETF.RFC.`8446`.Handshake.Message.Error) { return try messages.next() } catch {
+            throw .aborted(.decodeError)
+        }
+    }
+
+    private mutating func take(_ record: TLS.Record) throws(TLS.Error) {
+        guard record.type == .handshake || messages.pending == 0 else { throw .aborted(.unexpectedMessage) }
+        switch record.type {
+        case .applicationData:
+            rest = record.content[...]
+
+        case .alert:
+            let error = Self.alert(record.content)
+            guard case .alert(.closeNotify) = error else { throw error }
+            state = .ended
+
+        case .handshake:
+            messages.append(record.content)
+            while let message = try nextMessage() { try follow(message) }
+
+        default:
+            throw .aborted(.unexpectedMessage)
+        }
+    }
+
+    private mutating func follow(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) {
+        switch message.type {
+        case .newSessionTicket:
+            return
+
+        case .keyUpdate:
+            let update: IETF.RFC.`8446`.Handshake.KeyUpdate
+            do throws(IETF.RFC.`8446`.Handshake.KeyUpdate.Error) {
+                update = try IETF.RFC.`8446`.Handshake.KeyUpdate(binary: message.body)
+            } catch {
+                throw .aborted(.decodeError)
+            }
+            guard messages.pending == 0 else { throw .aborted(.unexpectedMessage) }
+            records.decoder.cipher = try records.decoder.cipher?.next()
+            if update.requestUpdate == .updateRequested { link.requestUpdate() }
+
+        default:
+            throw .aborted(.unexpectedMessage)
+        }
+    }
+}

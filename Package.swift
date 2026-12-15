@@ -15,7 +15,9 @@ let package = Package(
         .library(name: "TLS", targets: ["TLS"])
     ],
     dependencies: [
-        .package(url: "https://github.com/rule-codes/socket", branch: "main", traits: ["Event"]),
+        .package(url: "https://github.com/rule-codes/stream", branch: "main"),
+        .package(url: "https://github.com/rule-codes/either", branch: "main"),
+        .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/kernel", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-8446", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-5280", branch: "main"),
@@ -46,13 +48,14 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/calendar", branch: "main", traits: ["Gregorian"]),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main"),
-        .package(url: "https://github.com/rule-codes/span", branch: "main", traits: ["Byte"]),
     ],
     targets: [
         .target(
             name: "TLS",
             dependencies: [
-                .product(name: "Socket", package: "socket"),
+                .product(name: "Stream", package: "stream"),
+                .product(name: "Either", package: "either"),
+                .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "Kernel", package: "kernel"),
                 .product(name: "IETF RFC 8446", package: "ietf-rfc-8446"),
                 .product(name: "IETF RFC 5280", package: "ietf-rfc-5280"),
@@ -81,7 +84,6 @@ let package = Package(
                 .product(name: "Time", package: "time"),
                 .product(name: "Calendar Gregorian", package: "calendar"),
                 .product(name: "File System", package: "file-system"),
-                .product(name: "Span", package: "span"),
                 .product(name: "ISO 9945 Kernel Time", package: "iso-9945"),
             ]
         ),
@@ -89,8 +91,11 @@ let package = Package(
             name: "TLS Tests",
             dependencies: [
                 .target(name: "TLS"),
-                .product(name: "Socket Event", package: "socket"),
-                .product(name: "Kernel", package: "kernel"),
+                .product(name: "Stream", package: "stream"),
+                .product(name: "Stream Test Support", package: "stream"),
+                .product(name: "Either", package: "either"),
+                .product(name: "Byte", package: "byte"),
+                .product(name: "IETF RFC 8446", package: "ietf-rfc-8446"),
                 .product(name: "Random", package: "random"),
                 .product(name: "IETF RFC 7468", package: "ietf-rfc-7468"),
                 .product(name: "IETF RFC 791", package: "ietf-rfc-791"),
