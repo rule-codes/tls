@@ -1,0 +1,14 @@
+public import IETF_RFC_5280
+public import ISO_8824
+
+extension TLS.Trust {
+    public enum Error: Swift.Error, Sendable, Hashable {
+        case empty
+        case malformed(ISO.`8824`.Error)
+        case unknownIssuer
+        case path(IETF.RFC.`5280`.Path.Error)
+        case identity
+        case unsupported
+        case signature
+    }
+}

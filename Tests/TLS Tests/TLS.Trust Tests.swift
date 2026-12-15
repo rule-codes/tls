@@ -1,0 +1,102 @@
+import IETF_RFC_1123
+import IETF_RFC_5280
+import IETF_RFC_9525
+import ISO_8824
+import TLS
+import Testing
+
+extension TLS.Trust {
+    @Suite struct Test {
+        @Suite struct Unit {}
+        @Suite struct `Edge Case` {}
+    }
+}
+
+extension TLS.Trust.Test.Unit {
+    @Test
+    func `A PEM text of three blocks gives three anchors`() throws {
+        let trust = try TLS.Trust(pem: Array((TLS.Fixture.root + "\n" + TLS.Fixture.intermediate + "\n" + TLS.Fixture.leaf).utf8))
+        #expect(trust.anchors.count == 3)
+        #expect(trust.anchors[0] == IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root)))
+    }
+
+    @Test
+    func `The chain to the root validates for server.test`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time())
+    }
+
+    @Test
+    func `The intermediate as anchor validates the leaf alone`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.intermediate)])
+        try trust.validate(
+            [try TLS.Fixture.certificate(TLS.Fixture.leaf)],
+            for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+            at: TLS.Fixture.time()
+        )
+    }
+
+    @Test
+    func `The platform trust store holds anchors where the platform has one`() throws {
+        guard let trust = try TLS.Trust.platform() else { return }
+        #expect(!trust.anchors.isEmpty)
+    }
+}
+
+extension TLS.Trust.Test.`Edge Case` {
+    @Test
+    func `A chain to an anchor the client does not trust is refused`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.leaf)])
+        #expect(throws: TLS.Trust.Error.unknownIssuer) {
+            try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time())
+        }
+    }
+
+    @Test
+    func `A chain without its intermediate is refused`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        #expect(throws: TLS.Trust.Error.unknownIssuer) {
+            try trust.validate(
+                [try TLS.Fixture.certificate(TLS.Fixture.leaf)],
+                for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+                at: TLS.Fixture.time()
+            )
+        }
+    }
+
+    @Test
+    func `A leaf that does not name the host is refused`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        #expect(throws: TLS.Trust.Error.identity) {
+            try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain("other.test")), at: TLS.Fixture.time())
+        }
+    }
+
+    @Test
+    func `A chain before its validity is refused`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        #expect(throws: TLS.Trust.Error.path(.notYetValid(certificate: 0))) {
+            try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time(year: 2026))
+        }
+    }
+
+    @Test
+    func `A chain whose leaf signature does not verify is refused`() throws {
+        let leaf = try TLS.Fixture.certificate(TLS.Fixture.leaf)
+        var signature = Array(leaf.signatureValue.bytes)
+        signature[signature.count - 1] ^= 1
+        let forged = try IETF.RFC.`5280`.Certificate(
+            tbsCertificate: leaf.tbsCertificate,
+            signatureAlgorithm: leaf.signatureAlgorithm,
+            signatureValue: ISO.`8824`.BitString(bytes: ArraySlice(signature))
+        )
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        #expect(throws: TLS.Trust.Error.path(.signature(certificate: 1))) {
+            try trust.validate(
+                [forged, try TLS.Fixture.certificate(TLS.Fixture.intermediate)],
+                for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+                at: TLS.Fixture.time()
+            )
+        }
+    }
+}
