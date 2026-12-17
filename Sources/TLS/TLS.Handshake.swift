@@ -34,13 +34,13 @@ extension TLS.Handshake {
     where Reader.End == Void, Writer.End == Void, Reader.Failure == Writer.Failure {
         typealias Failure = TLS.Failure<Reader.Failure>
 
-        let secret = try Failure.lifting { () throws(TLS.Error) in try random(X25519.length) }
-        try await writer.send(try Failure.lifting { () throws(TLS.Error) in try hello(secret: secret) })
+        let shares = try Failure.lifting { () throws(TLS.Error) in try shares() }
+        try await writer.send(try Failure.lifting { () throws(TLS.Error) in try hello(shares: shares) })
 
         let hello = try await reader.message()
         let agreed = try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
             guard pending == 0 else { throw .aborted(.unexpectedMessage) }
-            return try agree(on: hello, secret: secret)
+            return try agree(on: hello, shares: shares)
         }
         reader.records.decoder.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.server) }
 
@@ -77,20 +77,18 @@ extension TLS.Handshake {
 
 extension TLS.Handshake {
 
-    private mutating func hello(secret: [UInt8]) throws(TLS.Error) -> [Byte] {
-        let hello = try clientHello(random: try random(32), share: X25519.publicKey(for: secret))
+    private mutating func hello(shares: Shares) throws(TLS.Error) -> [Byte] {
+        let hello = try clientHello(random: try random(32), shares: try shares.entries())
         transcript.append(hello.message)
         return hello.message.bytes
     }
 
     private mutating func agree(
         on message: IETF.RFC.`8446`.Handshake.Message,
-        secret: [UInt8]
+        shares: Shares
     ) throws(TLS.Error) -> Agreed {
         let hello = try serverHello(message)
-        guard let shared = X25519.sharedSecret(privateKey: secret, publicKey: try share(of: hello)) else {
-            throw .aborted(.illegalParameter)
-        }
+        let shared = try shares.secret(with: try share(of: hello))
         let witness = TLS.Suite.witness
         do throws(Schedule.HkdfLabel.Error) {
             let derived = try Schedule.derivedSecret(witness, secret: Schedule.earlySecret(witness))
@@ -138,8 +136,6 @@ extension TLS.Handshake {
 }
 
 extension TLS.Handshake {
-    typealias X25519 = IETF.RFC.`7748`.X25519
-
     mutating func random(_ count: Int) throws(TLS.Error) -> [UInt8] {
         var octets = [UInt8](repeating: 0, count: count)
         var span = octets.mutableSpan
@@ -154,14 +150,17 @@ extension TLS.Handshake {
         return octets
     }
 
-    func clientHello(random: [UInt8], share: [UInt8]) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ClientHello {
+    func clientHello(
+        random: [UInt8],
+        shares: [IETF.RFC.`8446`.Extension.KeyShare.Entry]
+    ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ClientHello {
         do {
             var extensions: [IETF.RFC.`8446`.Extension.Data] = [
                 try IETF.RFC.`8446`.Extension.SupportedVersions.ClientHello(versions: [.tls1_3]).extensionData,
-                try IETF.RFC.`8446`.Extension.SupportedGroups(namedGroupList: [.x25519]).extensionData,
+                try IETF.RFC.`8446`.Extension.SupportedGroups(namedGroupList: Shares.groups).extensionData,
                 try IETF.RFC.`8446`.Extension.SignatureAlgorithms(supportedSignatureAlgorithms: TLS.Signature.schemes).extensionData,
                 try IETF.RFC.`8446`.Extension.KeyShare.ClientHello(
-                    clientShares: [try IETF.RFC.`8446`.Extension.KeyShare.Entry(group: .x25519, keyExchange: TLS.Suite.bytes(share))]
+                    clientShares: shares
                 ).extensionData,
             ]
             if case .dns(let domain) = reference {
@@ -208,7 +207,7 @@ extension TLS.Handshake {
         return hello
     }
 
-    func share(of hello: IETF.RFC.`8446`.Handshake.ServerHello) throws(TLS.Error) -> [UInt8] {
+    func share(of hello: IETF.RFC.`8446`.Handshake.ServerHello) throws(TLS.Error) -> IETF.RFC.`8446`.Extension.KeyShare.Entry {
         guard let data = hello.extensions.first(where: { $0.type == .keyShare }) else {
             throw .aborted(.missingExtension)
         }
@@ -218,10 +217,8 @@ extension TLS.Handshake {
         } catch {
             throw .aborted(.decodeError)
         }
-        guard share.serverShare.group == .x25519, share.serverShare.keyExchange.count == X25519.length else {
-            throw .aborted(.illegalParameter)
-        }
-        return TLS.Suite.octets(share.serverShare.keyExchange)
+        guard Shares.groups.contains(share.serverShare.group) else { throw .aborted(.illegalParameter) }
+        return share.serverShare
     }
 
     mutating func encryptedExtensions(

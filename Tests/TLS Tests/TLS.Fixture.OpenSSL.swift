@@ -1,0 +1,163 @@
+#if os(Linux)
+    import File_System
+    import IETF_RFC_1123
+    import IETF_RFC_7301
+    import IETF_RFC_7468
+    import IETF_RFC_9525
+    import IO
+    import Process
+    import Socket
+    import Socket_Event
+    import Stream
+    import TLS
+
+    extension TLS.Fixture {
+        struct OpenSSL: Sendable {
+            var chain: [Swift.String]
+            var key: Swift.String
+            var groups = "X25519"
+            var protocols = ["http/1.1"]
+            var clients = Clients.none
+            var flipped = false
+        }
+    }
+
+    extension TLS.Fixture.OpenSSL {
+        enum Clients: Sendable {
+            case none
+            case requested(root: Swift.String)
+            case required(root: Swift.String)
+        }
+
+        enum Exchange: Sendable {
+            case echo
+            case refused
+        }
+
+        struct Recording: Sendable {
+            var client: [UInt8] = []
+            var server: [UInt8] = []
+            var reply: [UInt8] = []
+            var negotiated: IETF.RFC.`7301`.ProtocolIdentifier?
+            var failure: Swift.String?
+        }
+
+        struct Unavailable: Swift.Error, CustomStringConvertible {
+            let description: Swift.String
+        }
+    }
+
+    extension TLS.Fixture.OpenSSL {
+        static func check() throws {
+            let output: Process.Output
+            do {
+                output = try Process.Spawn.run(.init(executable: "openssl", arguments: ["version"], stdout: .pipe, stderr: .pipe))
+            } catch {
+                throw Unavailable(description: "openssl could not be run: \(error)")
+            }
+            let version = Swift.String(decoding: output.stdout ?? [], as: UTF8.self)
+            guard version.hasPrefix("OpenSSL "), let major = Int(version.dropFirst(8).prefix(while: \.isNumber)), major >= 3 else {
+                throw Unavailable(description: "openssl is not OpenSSL 3 or later: \(version)")
+            }
+        }
+
+        func arguments(files: inout [File.Path]) throws -> [Swift.String] {
+            func file(_ contents: [UInt8]) throws -> Swift.String {
+                let path = try File.Path.Temporary.unique(prefix: "tls-fixture-", suffix: ".pem")
+                try File(path).write.atomic(contentsOf: contents.map { Byte($0) })
+                files.append(path)
+                return Swift.String(path)
+            }
+            var leaf = Array(chain[0].utf8)
+            if flipped {
+                leaf = try IETF.RFC.`7468`.Message(ascii: chain[0]).contents
+                leaf[leaf.count - 1] ^= 0x01
+            }
+            var arguments = [
+                "s_server", "-accept", "127.0.0.1:0", "-naccept", "1", "-tls1_3", "-groups", groups, "-rev",
+                "-cert", try file(leaf), "-key", try file(Array(key.utf8)),
+            ]
+            if flipped { arguments += ["-certform", "DER"] }
+            if chain.count > 1 { arguments += ["-cert_chain", try file(Array(chain.dropFirst().joined(separator: "\n").utf8))] }
+            if !protocols.isEmpty { arguments += ["-alpn", protocols.joined(separator: ",")] }
+            switch clients {
+            case .none: break
+            case .requested(let root): arguments += ["-verify", "1", "-CAfile", try file(Array(root.utf8))]
+            case .required(let root): arguments += ["-Verify", "1", "-CAfile", try file(Array(root.utf8))]
+            }
+            return arguments
+        }
+
+        static func port(of server: Process.Reader) throws -> UInt16 {
+            var printed: [UInt8] = []
+            while true {
+                let chunk = try server.read(upTo: 256)
+                printed += chunk
+                let text = Swift.String(decoding: printed, as: UTF8.self)
+                if let range = text.firstRange(of: "ACCEPT 127.0.0.1:") {
+                    let rest = text[range.upperBound...]
+                    if let line = rest.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first, rest.contains("\n"),
+                        let port = UInt16(line)
+                    {
+                        return port
+                    }
+                }
+                guard !chunk.isEmpty else { throw Unavailable(description: "openssl s_server ended without accepting: \(text)") }
+            }
+        }
+
+        func run(
+            _ client: TLS.Client,
+            to reference: IETF.RFC.`9525`.Reference? = nil,
+            exchange: Exchange = .echo
+        ) async throws -> Recording {
+            try Self.check()
+            let reference = try reference ?? .dns(IETF.RFC.`1123`.Domain("server.test"))
+            var files: [File.Path] = []
+            defer { for path in files { try? File(path).delete.existing() } }
+            let server = try Process.Spawn.reading(.init(executable: "openssl", arguments: try arguments(files: &files), stdout: .pipe))
+            defer {
+                try? server.terminate()
+                _ = try? server.wait()
+            }
+            let port = try Self.port(of: server)
+            let socket = try await Socket.connect(to: .ipv4(.loopback(port: port)), io: IO.platform())
+            let sent = TLS.Fixture.Tape()
+            let received = TLS.Fixture.Tape()
+            let below = Stream.Duplex(
+                reader: TLS.Fixture.Tape.Reader(base: socket.reader, tape: received),
+                writer: TLS.Fixture.Tape.Writer(base: socket.writer, tape: sent)
+            )
+            var recording = Recording()
+            switch exchange {
+            case .echo:
+                let connection = try await client.connect(below, to: reference)
+                recording.negotiated = connection.negotiated
+                var stream = connection.stream
+                try await stream.writer.send(Array("hello\n".utf8))
+                while !recording.reply.contains(UInt8(ascii: "\n")), let octets = try await stream.reader.octets() {
+                    recording.reply += octets
+                }
+                try await stream.writer.finish()
+                await stream.reader.close()
+
+            case .refused:
+                do {
+                    let connection = try await client.connect(below, to: reference)
+                    var stream = connection.stream
+                    do {
+                        _ = try await stream.reader.octets()
+                    } catch {
+                        recording.failure = "\(error)"
+                    }
+                    await stream.close()
+                } catch {
+                    recording.failure = "\(error)"
+                }
+            }
+            recording.client = sent.recorded
+            recording.server = received.recorded
+            return recording
+        }
+    }
+#endif

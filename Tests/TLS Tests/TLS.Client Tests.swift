@@ -1,7 +1,11 @@
+import Byte
 import IETF_RFC_1123
 import IETF_RFC_7301
 import IETF_RFC_791
+import IETF_RFC_8446
 import IETF_RFC_9525
+import NIST_FIPS_186_5
+import Random
 import Stream
 import Stream_Test_Support
 import TLS
@@ -151,5 +155,69 @@ extension TLS.Client.Test.`Edge Case` {
             guard case TLS.Failure<Stream.Memory.Failure>.right(.certificate(.path)) = error else { return false }
             return true
         }
+    }
+}
+
+extension TLS.Client.Test.Unit {
+    @Test
+    func `A handshake where the server picks secp256r1 agrees with P-256`() async throws {
+        let session = TLS.Fixture.Session.p256
+        let result = try await TLS.Client.Test.run(session, client: TLS.Client.Test.client(TLS.Fixture.root))
+        #expect(result.protocol == IETF.RFC.`7301`.ProtocolIdentifier.http1_1)
+        #expect(result.reply == Array("olleh\n".utf8))
+        #expect(result.sent == TLS.Fixture.Session.octets(session.client))
+    }
+}
+
+extension TLS.Client.Test {
+    struct Script: Random.Generator {
+        var chunks: [[UInt8]]
+
+        mutating func fill(_ bytes: inout MutableRawSpan) throws(Random.Error) {
+            let chunk = chunks.removeFirst()
+            precondition(chunk.count == bytes.byteCount)
+            for (index, octet) in chunk.enumerated() {
+                bytes.storeBytes(of: octet, toByteOffset: index, as: UInt8.self)
+            }
+        }
+    }
+
+    static func hello(of client: TLS.Client) async throws -> IETF.RFC.`8446`.Handshake.ClientHello {
+        let ends = Stream.Memory.pair(capacity: 65_536)
+        var server = ends.second
+        async let first = refuse(on: &server)
+        _ = try? await client.connect(ends.first, to: .dns(IETF.RFC.`1123`.Domain("server.test")))
+        let record = await first
+        return try IETF.RFC.`8446`.Handshake.ClientHello(binary: record[9...].map { Byte($0) })
+    }
+
+    static func refuse(on stream: inout Stream.Memory.Duplex) async -> [UInt8] {
+        var received: [UInt8] = []
+        while received.count < 5 || received.count < 5 + (Int(received[3]) << 8 | Int(received[4])),
+            let octets = try? await stream.reader.octets()
+        {
+            received += octets
+        }
+        try? await stream.writer.send([0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28])
+        return received
+    }
+}
+
+extension TLS.Client.Test.`Edge Case` {
+    @Test
+    func `32 random bytes that are no P-256 scalar are drawn again`() async throws {
+        let scalar = [UInt8](0x40...0x5F)
+        let client = TLS.Client(
+            verification: .unverified,
+            random: TLS.Client.Test.Script(chunks: [[UInt8](0x00...0x1F), [UInt8](repeating: 0xFF, count: 32), scalar, [UInt8](0x60...0x7F)]),
+            time: { nil }
+        )
+        let hello = try await TLS.Client.Test.hello(of: client)
+        let data = try #require(hello.extensions.first { $0.type == .keyShare })
+        let shares = try IETF.RFC.`8446`.Extension.KeyShare.ClientHello(binary: data.data).clientShares
+        #expect(shares.map(\.group) == [.x25519, .secp256r1])
+        let key = try NIST.FIPS.`186`.`5`.ECDSA.P256.PrivateKey(rawRepresentation: scalar)
+        #expect(shares[1].keyExchange.map(\.underlying) == key.publicKey.uncompressed)
+        #expect(hello.random.map(\.underlying) == [UInt8](0x60...0x7F))
     }
 }

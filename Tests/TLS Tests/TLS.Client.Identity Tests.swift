@@ -57,8 +57,7 @@ extension TLS.Client.Identity.Test.`Edge Case` {
             return description == IETF.RFC.`8446`.Alert.Description.certificateRequired
         }
         await stream.close()
-        let closing = 24
-        #expect(await served == TLS.Fixture.Session.octets(session.client).dropLast(closing))
+        #expect(await served == TLS.Fixture.Session.octets(session.client))
     }
 
     @Test

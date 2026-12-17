@@ -30,6 +30,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/nist-sp-800-38d", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-8017", branch: "main"),
         .package(url: "https://github.com/rule-codes/nist-fips-186-5", branch: "main"),
+        .package(url: "https://github.com/rule-codes/nist-sp-800-56a", branch: "main"),
         .package(url: "https://github.com/rule-codes/nist-fips-180-4", branch: "main"),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-7468", branch: "main"),
@@ -48,6 +49,9 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/calendar", branch: "main", traits: ["Gregorian"]),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main"),
+        .package(url: "https://github.com/rule-codes/socket", branch: "main", traits: ["Event"]),
+        .package(url: "https://github.com/rule-codes/process", branch: "main"),
+        .package(url: "https://github.com/rule-codes/environment", branch: "main"),
     ],
     targets: [
         .target(
@@ -68,6 +72,7 @@ let package = Package(
                 .product(name: "NIST SP 800-38D", package: "nist-sp-800-38d"),
                 .product(name: "IETF RFC 8017", package: "ietf-rfc-8017"),
                 .product(name: "NIST FIPS 186-5", package: "nist-fips-186-5"),
+                .product(name: "NIST SP 800-56A", package: "nist-sp-800-56a"),
                 .product(name: "FIPS 180-4", package: "nist-fips-180-4"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "IETF RFC 7468", package: "ietf-rfc-7468"),
@@ -101,6 +106,12 @@ let package = Package(
                 .product(name: "IETF RFC 791", package: "ietf-rfc-791"),
                 .product(name: "ISO 8824", package: "iso-8824"),
                 .product(name: "ISO 8825", package: "iso-8825"),
+                .product(name: "NIST FIPS 186-5", package: "nist-fips-186-5"),
+                .product(name: "Socket", package: "socket", condition: .when(platforms: [.linux])),
+                .product(name: "Socket Event", package: "socket", condition: .when(platforms: [.linux])),
+                .product(name: "Process", package: "process", condition: .when(platforms: [.linux])),
+                .product(name: "File System", package: "file-system", condition: .when(platforms: [.linux])),
+                .product(name: "Environment", package: "environment", condition: .when(platforms: [.linux])),
             ]
         ),
     ],
