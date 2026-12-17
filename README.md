@@ -14,6 +14,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 ## Products
 
 - `TLS` (library)
+- `TLS Security` (library)
 
 ## Platforms
 
@@ -32,6 +33,7 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - The server's chain is built from the leaf, issuer by issuer, until a trust anchor names the issuer; it is then validated as RFC 5280 section 6.1 says, at the time `TLS.Client.time` gives. The leaf must name the reference identity in its subjectAltName (RFC 9525); the common name is never read. Certificates may be signed with ECDSA over P-256 or P-384 with SHA-256, SHA-384 or SHA-512, or with RSA (PKCS #1 v1.5 with SHA-256, SHA-384 or SHA-512, or PSS). The CertificateVerify may be signed with ecdsa_secp256r1_sha256, ecdsa_secp384r1_sha384, or RSA-PSS with SHA-256 or SHA-384.
 - When the handshake fails, the client sends the fatal alert that names the cause, closes the stream and throws. `TLS.Failure` is either a failure of the stream below, or a `TLS.Error`. A refused chain is `TLS.Error.certificate`, with the reason as a `TLS.Trust.Error`.
 - `TLS.Trust(pem:)` reads trusted roots from PEM text the caller gives (RFC 7468), such as a root file of a database server. `TLS.Trust.platform()` reads the first of `TLS.Trust.bundles` that exists, a PEM file of the platform's trusted roots. A certificate in it that does not decode is left out.
+- On macOS, `TLS.Trust.system()` in the product `TLS Security` reads the roots of the system trust store with Apple's Security framework (`SecTrustCopyAnchorCertificates`). That store holds roots that `/etc/ssl/cert.pem` lacks, so a client on macOS takes `system()` and falls back to `platform()` only when the store cannot be read. Roots that an administrator or user added, and their distrust settings, are not read. A certificate that does not decode is left out. Security is imported in `TLS Security` alone.
 - `TLS.Connection.stream` is a `Stream.Duplex` again, of a `TLS.Reader` and a `TLS.Writer`, so one task can read while another writes. It keeps every law of `Stream.Laws`, and the tests run them.
 - The reader's end is the server's `close_notify`. A stream that ends without it throws `TLS.Error.cut`. The writer's `finish` sends `close_notify`; a writer that is closed or dropped sends none, so the server sees a cut.
 - The reader drops session tickets and follows a key update. One that asks for an answer is answered by the writer before its next data, once for any number of requests. After a fatal alert, received or caused, the writer throws the same error and sends no more data; when it closes, it sends the alert that names the cause.

@@ -12,7 +12,8 @@ let package = Package(
         .visionOS(.v27),
     ],
     products: [
-        .library(name: "TLS", targets: ["TLS"])
+        .library(name: "TLS", targets: ["TLS"]),
+        .library(name: "TLS Security", targets: ["TLS Security"]),
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
@@ -90,6 +91,27 @@ let package = Package(
                 .product(name: "Calendar Gregorian", package: "calendar"),
                 .product(name: "File System", package: "file-system"),
                 .product(name: "ISO 9945 Kernel Time", package: "iso-9945"),
+            ]
+        ),
+        .target(
+            name: "TLS Security",
+            dependencies: [
+                .target(name: "TLS"),
+                .product(name: "IETF RFC 5280", package: "ietf-rfc-5280"),
+                .product(name: "ISO 8824", package: "iso-8824"),
+                .product(name: "ISO 8825", package: "iso-8825"),
+            ]
+        ),
+        .testTarget(
+            name: "TLS Security Tests",
+            dependencies: [
+                .target(name: "TLS Security"),
+                .target(name: "TLS"),
+                .product(name: "IETF RFC 1123", package: "ietf-rfc-1123"),
+                .product(name: "IETF RFC 5280", package: "ietf-rfc-5280"),
+                .product(name: "IETF RFC 7468", package: "ietf-rfc-7468"),
+                .product(name: "ISO 8824", package: "iso-8824"),
+                .product(name: "ISO 8825", package: "iso-8825"),
             ]
         ),
         .testTarget(
