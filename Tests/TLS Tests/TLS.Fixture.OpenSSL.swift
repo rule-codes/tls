@@ -97,7 +97,7 @@
             return arguments
         }
 
-        static func port(of server: Process.Reader) throws -> UInt16 {
+        static func port(of server: Process.Reader) throws -> IETF.RFC.`768`.Port {
             var printed: [UInt8] = []
             while true {
                 let chunk = try server.read(upTo: 256)
@@ -108,7 +108,7 @@
                     if let line = rest.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).first, rest.contains("\n"),
                         let port = UInt16(line)
                     {
-                        return port
+                        return IETF.RFC.`768`.Port(port)
                     }
                 }
                 guard !chunk.isEmpty else { throw Unavailable(description: "openssl s_server ended without accepting: \(text)") }
