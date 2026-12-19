@@ -19,20 +19,18 @@ extension TLS.Suite {
 
     static let hkdf = IETF.RFC.`5869`.HKDF(.sha256)
 
-    static var witness: IETF.RFC.`8446`.KeySchedule.Witness {
-        IETF.RFC.`8446`.KeySchedule.Witness(
-            hashLength: 32,
-            hash: { bytes in TLS.Suite.bytes(IETF.RFC.`2104`.Hash.sha256(TLS.Suite.octets(bytes))) },
-            extract: { salt, ikm in
-                TLS.Suite.bytes(TLS.Suite.hkdf.extract(salt: TLS.Suite.octets(salt), keyingMaterial: TLS.Suite.octets(ikm)))
-            },
-            expand: { prk, info, length in
-                TLS.Suite.bytes(
-                    TLS.Suite.hkdf.expand(TLS.Suite.octets(prk), info: TLS.Suite.octets(info), length: Cardinal(UInt(length)))
-                )
-            }
-        )
-    }
+    static let witness = IETF.RFC.`8446`.KeySchedule.Witness(
+        hashLength: 32,
+        hash: { bytes in TLS.Suite.bytes(IETF.RFC.`2104`.Hash.sha256(TLS.Suite.octets(bytes))) },
+        extract: { salt, ikm in
+            TLS.Suite.bytes(TLS.Suite.hkdf.extract(salt: TLS.Suite.octets(salt), keyingMaterial: TLS.Suite.octets(ikm)))
+        },
+        expand: { prk, info, length in
+            TLS.Suite.bytes(
+                TLS.Suite.hkdf.expand(TLS.Suite.octets(prk), info: TLS.Suite.octets(info), length: Cardinal(UInt(length)))
+            )
+        }
+    )
 
     static func octets(_ bytes: [Byte]) -> [UInt8] {
         bytes.map(\.underlying)
