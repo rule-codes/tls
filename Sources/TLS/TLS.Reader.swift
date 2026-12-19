@@ -108,8 +108,8 @@ extension TLS.Reader where Below: ~Copyable {
     }
 
     private static func alert(_ content: [Byte]) -> TLS.Error {
-        guard content.count == 2 else { return .aborted(.decodeError) }
-        return .alert(IETF.RFC.`8446`.Alert.Description(rawValue: content[1].underlying))
+        guard let alert = try? IETF.RFC.`8446`.Alert(binary: content) else { return .aborted(.decodeError) }
+        return .alert(alert.alertDescription)
     }
 
     private mutating func nextMessage() throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.Message? {
