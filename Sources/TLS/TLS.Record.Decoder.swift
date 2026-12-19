@@ -5,6 +5,7 @@ extension TLS.Record {
     struct Decoder: Sendable {
         var cipher: TLS.Cipher?
         var finished: Bool
+        var skipsChange = true
     }
 }
 
@@ -27,17 +28,16 @@ extension TLS.Record.Decoder: Stream.Decoder {
         } catch {
             throw .aborted(.decodeError)
         }
-        if record.contentType == .changeCipherSpec, !finished {
+        if record.contentType == .changeCipherSpec, !finished, skipsChange {
             guard record.fragment == [Byte(bitPattern: 1)] else { throw .aborted(.unexpectedMessage) }
             return .skipped(consumed: size)
         }
         guard var cipher else {
             return .message(TLS.Record(type: record.contentType, content: record.fragment), consumed: size)
         }
-        guard record.contentType == .applicationData else { throw .aborted(.unexpectedMessage) }
-        let inner = try cipher.open(record.fragment)
+        let opened = try cipher.open(record.fragment, type: record.contentType)
         self.cipher = cipher
-        return .message(TLS.Record(type: inner.type, content: inner.content), consumed: size)
+        return .message(opened, consumed: size)
     }
 
     mutating func end(_ rest: Span<Byte>) throws(TLS.Error) -> sending TLS.Record? { nil }

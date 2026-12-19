@@ -1,7 +1,11 @@
 internal import IETF_RFC_5280
+internal import IETF_RFC_5289
+internal import IETF_RFC_5746
 internal import IETF_RFC_6066
 internal import IETF_RFC_7301
+internal import IETF_RFC_7627
 internal import IETF_RFC_7748
+internal import IETF_RFC_8422
 internal import IETF_RFC_8446
 internal import IETF_RFC_9525
 internal import ISO_8824
@@ -15,6 +19,7 @@ extension TLS {
         let reference: IETF.RFC.`9525`.Reference
         var transcript = IETF.RFC.`8446`.KeySchedule.Transcript()
         var generator: any Random.Generator
+        var clientRandom: [Byte] = []
 
         init(client: TLS.Client, reference: IETF.RFC.`9525`.Reference) {
             self.client = client
@@ -37,7 +42,11 @@ extension TLS.Handshake {
         let shares = try Failure.lifting { () throws(TLS.Error) in try shares() }
         try await writer.send(try Failure.lifting { () throws(TLS.Error) in try hello(shares: shares) })
 
-        let hello = try await reader.message()
+        let first = try await reader.message()
+        let hello = try Failure.lifting { () throws(TLS.Error) in try serverHello(first) }
+        guard hello.extensions.contains(where: { $0.type == .supportedVersions }) else {
+            return try await legacy(hello, shares: shares, &reader, &writer)
+        }
         let agreed = try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
             guard pending == 0 else { throw .aborted(.unexpectedMessage) }
             return try agree(on: hello, shares: shares)
@@ -78,16 +87,16 @@ extension TLS.Handshake {
 extension TLS.Handshake {
 
     private mutating func hello(shares: Shares) throws(TLS.Error) -> [Byte] {
-        let hello = try clientHello(random: try random(32), shares: try shares.entries())
+        clientRandom = TLS.Suite.bytes(try random(32))
+        let hello = try clientHello(random: clientRandom, shares: try shares.entries())
         transcript.append(hello.message)
         return hello.message.bytes
     }
 
     private mutating func agree(
-        on message: IETF.RFC.`8446`.Handshake.Message,
+        on hello: IETF.RFC.`8446`.Handshake.ServerHello,
         shares: Shares
     ) throws(TLS.Error) -> Agreed {
-        let hello = try serverHello(message)
         let shared = try shares.secret(with: try share(of: hello))
         let witness = TLS.Suite.witness
         do throws(Schedule.HkdfLabel.Error) {
@@ -151,17 +160,20 @@ extension TLS.Handshake {
     }
 
     func clientHello(
-        random: [UInt8],
+        random: [Byte],
         shares: [IETF.RFC.`8446`.Extension.KeyShare.Entry]
     ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ClientHello {
         do {
             var extensions: [IETF.RFC.`8446`.Extension.Data] = [
-                try IETF.RFC.`8446`.Extension.SupportedVersions.ClientHello(versions: [.tls1_3]).extensionData,
+                try IETF.RFC.`8446`.Extension.SupportedVersions.ClientHello(versions: [.tls1_3, .tls1_2]).extensionData,
                 try IETF.RFC.`8446`.Extension.SupportedGroups(namedGroupList: Shares.groups).extensionData,
                 try IETF.RFC.`8446`.Extension.SignatureAlgorithms(supportedSignatureAlgorithms: TLS.Signature.schemes).extensionData,
                 try IETF.RFC.`8446`.Extension.KeyShare.ClientHello(
                     clientShares: shares
                 ).extensionData,
+                try IETF.RFC.`8422`.PointFormats.uncompressed.extensionData,
+                try IETF.RFC.`7627`.Extension().extensionData,
+                try IETF.RFC.`5746`.Extension.initial.extensionData,
             ]
             if case .dns(let domain) = reference {
                 let name = try IETF.RFC.`6066`.Host.Name(domain.description)
@@ -171,8 +183,8 @@ extension TLS.Handshake {
                 extensions.append(try IETF.RFC.`7301`.Extension(protocols: client.protocols).extensionData)
             }
             return try IETF.RFC.`8446`.Handshake.ClientHello(
-                random: TLS.Suite.bytes(random),
-                cipherSuites: [TLS.Suite.identifier],
+                random: random,
+                cipherSuites: [TLS.Suite.identifier] + TLS.Suite.legacy.map(\.cipherSuite),
                 extensions: extensions
             )
         } catch {
@@ -191,11 +203,16 @@ extension TLS.Handshake {
             throw .aborted(.decodeError)
         }
         guard !hello.isHelloRetryRequest else { throw .aborted(.handshakeFailure) }
-        guard hello.cipherSuite == TLS.Suite.identifier, hello.legacySessionIDEcho.isEmpty, hello.legacyCompressionMethod == 0
-        else { throw .aborted(.illegalParameter) }
+        guard hello.legacyCompressionMethod == 0 else { throw .aborted(.illegalParameter) }
         guard let versions = hello.extensions.first(where: { $0.type == .supportedVersions }) else {
-            throw .aborted(.protocolVersion)
+            guard hello.legacyVersion == .tls1_2 else { throw .aborted(.protocolVersion) }
+            guard hello.downgrade == nil, TLS.Suite.legacy.contains(where: { $0.cipherSuite == hello.cipherSuite }) else {
+                throw .aborted(.illegalParameter)
+            }
+            transcript.append(message)
+            return hello
         }
+        guard hello.cipherSuite == TLS.Suite.identifier, hello.legacySessionIDEcho.isEmpty else { throw .aborted(.illegalParameter) }
         let selected: IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello
         do throws(IETF.RFC.`8446`.Extension.SupportedVersions.Error) {
             selected = try IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello(binary: versions.data)
@@ -232,7 +249,11 @@ extension TLS.Handshake {
             throw .aborted(.decodeError)
         }
         transcript.append(message)
-        guard let alpn = extensions.extensions.first(where: { $0.type == .alpn }) else { return nil }
+        return try negotiated(in: extensions.extensions)
+    }
+
+    func negotiated(in extensions: [IETF.RFC.`8446`.Extension.Data]) throws(TLS.Error) -> IETF.RFC.`7301`.ProtocolIdentifier? {
+        guard let alpn = extensions.first(where: { $0.type == .alpn }) else { return nil }
         let selected: IETF.RFC.`7301`.ProtocolIdentifier?
         do throws(IETF.RFC.`7301`.Extension.Error) {
             selected = try IETF.RFC.`7301`.Extension(binary: alpn.data).selected
@@ -316,12 +337,16 @@ extension TLS.Handshake {
             throw .aborted(.decodeError)
         }
         guard list.certificateRequestContext.isEmpty else { throw .aborted(.illegalParameter) }
-        let entries = client.verification == .unverified ? Array(list.certificateList.prefix(1)) : list.certificateList
+        return try key(of: list.certificateList.map(\.certificateData))
+    }
+
+    func key(of certificates: [[Byte]]) throws(TLS.Error) -> IETF.RFC.`5280`.SubjectPublicKeyInfo {
+        let entries = client.verification == .unverified ? Array(certificates.prefix(1)) : certificates
         var chain: [IETF.RFC.`5280`.Certificate] = []
         chain.reserveCapacity(entries.count)
         for entry in entries {
             do throws(ISO.`8824`.Error) {
-                chain.append(try IETF.RFC.`5280`.Certificate(derEncoded: TLS.Suite.octets(entry.certificateData)))
+                chain.append(try IETF.RFC.`5280`.Certificate(derEncoded: TLS.Suite.octets(entry)))
             } catch {
                 throw .certificate(.malformed(error))
             }

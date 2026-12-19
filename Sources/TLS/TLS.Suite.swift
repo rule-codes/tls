@@ -1,4 +1,6 @@
 internal import IETF_RFC_2104
+internal import IETF_RFC_5246
+internal import IETF_RFC_5289
 internal import IETF_RFC_5869
 internal import IETF_RFC_8446
 
@@ -38,5 +40,15 @@ extension TLS.Suite {
 
     static func bytes(_ octets: [UInt8]) -> [Byte] {
         octets.map { Byte($0) }
+    }
+}
+
+extension TLS.Suite {
+    static let legacy: [IETF.RFC.`5289`.Suite] = [.ecdheEcdsaWithAes128GcmSha256, .ecdheRsaWithAes128GcmSha256]
+
+    static let hmac = IETF.RFC.`2104`.HMAC(.sha256)
+
+    static let prf = IETF.RFC.`5246`.PRF { key, message in
+        TLS.Suite.bytes(TLS.Suite.hmac.code(for: TLS.Suite.octets(message), key: TLS.Suite.octets(key)))
     }
 }

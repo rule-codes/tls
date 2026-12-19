@@ -1,0 +1,76 @@
+#if os(Linux)
+    import IETF_RFC_7301
+    import IETF_RFC_8446
+    import Byte
+    import TLS
+    import Testing
+
+    extension TLS.Client.Test {
+        @Suite(.timeLimit(.minutes(1))) struct Legacy {}
+    }
+
+    extension TLS.Client.Test.Legacy {
+        static func messages(_ server: [UInt8]) throws -> [IETF.RFC.`8446`.Handshake.Message] {
+            var reader = IETF.RFC.`8446`.Handshake.Reader()
+            var offset = 0
+            while offset + 5 <= server.count, server[offset] == 22 {
+                let length = Int(server[offset + 3]) << 8 | Int(server[offset + 4])
+                reader.append(server[(offset + 5)..<(offset + 5 + length)].map { Byte($0) })
+                offset += 5 + length
+            }
+            var messages: [IETF.RFC.`8446`.Handshake.Message] = []
+            while let message = try reader.next() { messages.append(message) }
+            return messages
+        }
+
+        static func server(_ certificate: Swift.String) -> TLS.Fixture.OpenSSL {
+            var server =
+                certificate == "rsa"
+                ? TLS.Fixture.OpenSSL(chain: [TLS.Fixture.rsaLeaf], key: TLS.Fixture.rsaLeafKey)
+                : TLS.Fixture.OpenSSL(chain: [TLS.Fixture.leaf, TLS.Fixture.intermediate], key: TLS.Fixture.leafKey)
+            server.version = "-tls1_2"
+            return server
+        }
+
+        static func client(_ certificate: Swift.String) throws -> TLS.Client {
+            try TLS.Client.Test.client(certificate == "rsa" ? TLS.Fixture.rsaRoot : TLS.Fixture.root)
+        }
+
+        @Test(arguments: [
+            ("ecdsa", "X25519", IETF.RFC.`8446`.Extension.NamedGroup.x25519, 0xC02B as UInt16),
+            ("ecdsa", "P-256", .secp256r1, 0xC02B),
+            ("rsa", "X25519", .x25519, 0xC02F),
+            ("rsa", "P-256", .secp256r1, 0xC02F),
+        ])
+        func `A handshake with openssl s_server -tls1_2 completes in TLS 1.2`(
+            _ certificate: Swift.String,
+            _ groups: Swift.String,
+            _ group: IETF.RFC.`8446`.Extension.NamedGroup,
+            _ suite: UInt16
+        ) async throws {
+            var server = Self.server(certificate)
+            server.groups = groups
+            let recording = try await server.run(try Self.client(certificate))
+            #expect(recording.negotiated == IETF.RFC.`7301`.ProtocolIdentifier.http1_1)
+            #expect(recording.reply == Array("olleh\n".utf8))
+            let messages = try Self.messages(recording.server)
+            let hello = try IETF.RFC.`8446`.Handshake.ServerHello(binary: try #require(messages.first).body)
+            #expect(hello.legacyVersion == .tls1_2)
+            #expect(hello.cipherSuite.rawValue == suite)
+            #expect(!hello.extensions.contains { $0.type == .supportedVersions })
+            let exchange = try #require(messages.first { $0.type.rawValue == 12 })
+            let curve = UInt16(exchange.body[1].underlying) << 8 | UInt16(exchange.body[2].underlying)
+            #expect(curve == group.rawValue)
+        }
+
+        @Test
+        func `A server without the extended master secret is refused`() async throws {
+            var server = Self.server("ecdsa")
+            server.extendedMasterSecret = false
+            let recording = try await server.run(try Self.client("ecdsa"), exchange: .refused)
+            #expect(recording.refusal == .handshakeFailure)
+            let hello = try IETF.RFC.`8446`.Handshake.ServerHello(binary: try #require(Self.messages(recording.server).first).body)
+            #expect(!hello.extensions.contains { $0.type.rawValue == 23 })
+        }
+    }
+#endif

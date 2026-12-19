@@ -32,6 +32,13 @@ extension TLS.Signature {
         .rsaPssRsaeSha384,
     ]
 
+    static let exchange: [IETF.RFC.`8446`.Extension.SignatureScheme] =
+        handshake + [
+            .rsaPkcs1Sha256,
+            .rsaPkcs1Sha384,
+            .rsaPkcs1Sha512,
+        ]
+
     static func verify(
         _ certificate: IETF.RFC.`5280`.Certificate,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
@@ -125,6 +132,19 @@ extension TLS.Signature {
             else { return false }
             let hash: IETF.RFC.`8017`.Hash = scheme == .rsaPssRsaeSha256 ? .sha256 : .sha384
             return IETF.RFC.`8017`.RSASSA.PSS(hash).verify(signature, for: content, key: rsa)
+
+        case .rsaPkcs1Sha256, .rsaPkcs1Sha384, .rsaPkcs1Sha512:
+            guard
+                key.algorithm.algorithm == IETF.RFC.`8017`.Identifier.rsaEncryption,
+                let rsa = try? IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes))
+            else { return false }
+            let hash: IETF.RFC.`8017`.Hash =
+                switch scheme {
+                case .rsaPkcs1Sha256: .sha256
+                case .rsaPkcs1Sha384: .sha384
+                default: .sha512
+                }
+            return IETF.RFC.`8017`.RSASSA.PKCS1(hash).verify(signature, for: content, key: rsa)
 
         default:
             return false

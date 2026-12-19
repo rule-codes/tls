@@ -34,6 +34,11 @@
             p384Flipped.flipped = true
             var sha512Flipped = sha512
             sha512Flipped.flipped = true
+            var legacy = ecdsa
+            legacy.version = "-tls1_2"
+            var legacyRSA = Fixture.OpenSSL(chain: [Fixture.rsaLeaf], key: Fixture.rsaLeafKey)
+            legacyRSA.version = "-tls1_2"
+            legacyRSA.groups = "P-256"
             let authentication = Fixture.OpenSSL(
                 chain: [Fixture.authenticationLeaf],
                 key: Fixture.authenticationLeafKey,
@@ -83,6 +88,8 @@
                     server: authentication,
                     client: { try TLS.Client.Identity.Test.client(identity: TLS.Client.Identity.Test.identity()) }
                 ),
+                Entry(name: "legacy", server: legacy, client: { try TLS.Client.Test.client(Fixture.root) }),
+                Entry(name: "legacyRSA", server: legacyRSA, client: { try TLS.Client.Test.client(Fixture.rsaRoot) }),
                 Entry(
                     name: "unauthenticated",
                     server: authentication,
@@ -118,6 +125,8 @@
                         let server: Swift.String
 
                         var prelude = false
+
+                        var master = ""
                     }
                 }
 
@@ -141,7 +150,7 @@
                                 \"\"\",
                             server: \"\"\"
                     \(hex(recording.server))
-                                \"\"\"\(entry.prelude ? ",\n        prelude: true" : "")
+                                \"\"\"\(entry.prelude ? ",\n        prelude: true" : "")\(entry.server.version == "-tls1_2" ? ",\n        master: \"\(recording.master)\"" : "")
                         )
                     }
 

@@ -55,11 +55,11 @@ extension TLS.Writer: Stream.Writer where Below: ~Copyable {
 extension TLS.Writer where Below: ~Copyable {
     static var piece: Int { IETF.RFC.`8446`.Record.Limits.maxPlaintextLength }
 
-    mutating func send(_ message: [Byte]) async throws(TLS.Failure<Below.Failure>) {
+    mutating func send(_ message: [Byte], type: IETF.RFC.`8446`.ContentType = .handshake) async throws(TLS.Failure<Below.Failure>) {
         var sealed: [Byte] = []
         for start in stride(from: 0, to: message.count, by: Self.piece) {
             let piece = Array(message[start..<min(start + Self.piece, message.count)])
-            sealed += try TLS.Failure<Below.Failure>.lifting { () throws(TLS.Error) in try seal(piece, type: .handshake) }
+            sealed += try TLS.Failure<Below.Failure>.lifting { () throws(TLS.Error) in try seal(piece, type: type) }
         }
         try await transmit(sealed)
     }

@@ -10,14 +10,15 @@ import Testing
     typealias Reader = TLS.Reader<Stream.Memory.Reader>
     typealias Writer = TLS.Writer<Stream.Memory.Writer>
 
-    static func cipher(_ octet: UInt8) throws(TLS.Error) -> TLS.Cipher {
-        try TLS.Cipher(secret: [Byte](repeating: Byte(octet), count: 32))
+    static func cipher(_ octet: UInt8, legacy: Bool = false) throws(TLS.Error) -> TLS.Cipher {
+        guard legacy else { return try TLS.Cipher(secret: [Byte](repeating: Byte(octet), count: 32)) }
+        return try TLS.Cipher(key: [Byte](repeating: Byte(octet), count: 16), salt: [Byte](repeating: Byte(octet), count: 4))
     }
 
-    static func pair(capacity: Cardinal = 65_536) throws(TLS.Error) -> Stream.Laws.Pair<Reader, Writer> {
+    static func pair(capacity: Cardinal = 65_536, legacy: Bool = false) throws(TLS.Error) -> Stream.Laws.Pair<Reader, Writer> {
         let ends = Stream.Memory.pair(capacity: capacity)
-        let there = try Self.cipher(1)
-        let back = try Self.cipher(2)
+        let there = try Self.cipher(1, legacy: legacy)
+        let back = try Self.cipher(2, legacy: legacy)
         let first = TLS.Link()
         let second = TLS.Link()
         return Stream.Laws.Pair(
@@ -41,19 +42,22 @@ import Testing
         }
     }
 
-    @Test(arguments: [64, 4096]) func `a connection keeps every law of a stream`(capacity: UInt) async {
+    @Test(arguments: [64, 4096], [false, true]) func `a connection keeps every law of a stream, in TLS 1.3 and in TLS 1.2`(
+        capacity: UInt,
+        legacy: Bool
+    ) async {
         let broken = await Stream.Laws.violations(
-            traits: .init(tellsCut: true, stall: Int(capacity) + 1, volume: 4096, read: Self.kind, write: Self.kind),
+            traits: .init(tellsCut: true, stall: Cardinal(capacity + 1), volume: 4096, read: Self.kind, write: Self.kind),
             milliseconds: 30_000
         ) { () throws(TLS.Error) in
-            try Self.pair(capacity: Cardinal(capacity))
+            try Self.pair(capacity: Cardinal(capacity), legacy: legacy)
         }
         #expect(broken == [])
     }
 
-    @Test func `a stream that ends without close_notify is a cut`() async throws {
+    @Test(arguments: [false, true]) func `a stream that ends without close_notify is a cut`(legacy: Bool) async throws {
         let ends = Stream.Memory.pair()
-        var reader = Reader(ends.first.reader, cipher: try Self.cipher(1), link: TLS.Link())
+        var reader = Reader(ends.first.reader, cipher: try Self.cipher(1, legacy: legacy), link: TLS.Link())
         try await ends.second.writer.finish()
         await #expect {
             _ = try await reader.octets()

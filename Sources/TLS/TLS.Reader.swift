@@ -1,4 +1,5 @@
 internal import Cardinal
+internal import IETF_RFC_5246
 internal import IETF_RFC_8446
 public import Stream
 
@@ -62,6 +63,30 @@ extension TLS.Reader where Below: ~Copyable {
         }
     }
 
+    mutating func change(to cipher: TLS.Cipher) async throws(TLS.Failure<Below.Failure>) {
+        let record = try await record()
+        do throws(TLS.Error) {
+            switch record.type {
+            case .changeCipherSpec:
+                guard messages.pending == 0 else { throw .aborted(.unexpectedMessage) }
+                do throws(IETF.RFC.`5246`.ChangeCipherSpec.Error) {
+                    _ = try IETF.RFC.`5246`.ChangeCipherSpec(binary: record.content)
+                } catch {
+                    throw .aborted(.decodeError)
+                }
+
+            case .alert:
+                throw Self.alert(record.content)
+
+            default:
+                throw .aborted(.unexpectedMessage)
+            }
+        } catch {
+            throw fail(error)
+        }
+        records.decoder.cipher = cipher
+    }
+
     private mutating func fail(_ error: TLS.Error) -> TLS.Failure<Below.Failure> {
         state = .failed(error)
         if case .cut = error {} else { link.fail(error) }
@@ -114,6 +139,10 @@ extension TLS.Reader where Below: ~Copyable {
     }
 
     private mutating func follow(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) {
+        if case .tls1_2 = records.decoder.cipher?.form {
+            guard message.type == IETF.RFC.`5246`.Handshake.HelloRequest.handshakeType else { throw .aborted(.unexpectedMessage) }
+            throw .aborted(IETF.RFC.`5246`.Alert.noRenegotiation)
+        }
         switch message.type {
         case .newSessionTicket:
             return

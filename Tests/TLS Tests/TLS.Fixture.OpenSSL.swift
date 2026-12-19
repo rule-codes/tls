@@ -3,6 +3,7 @@
     import IETF_RFC_1123
     import IETF_RFC_7301
     import IETF_RFC_7468
+    import IETF_RFC_8446
     import IETF_RFC_9525
     import IO
     import Process
@@ -19,6 +20,9 @@
             var protocols = ["http/1.1"]
             var clients = Clients.none
             var flipped = false
+            var version = "-tls1_3"
+            var ciphers: Swift.String?
+            var extendedMasterSecret = true
         }
     }
 
@@ -40,6 +44,8 @@
             var reply: [UInt8] = []
             var negotiated: IETF.RFC.`7301`.ProtocolIdentifier?
             var failure: Swift.String?
+            var refusal: IETF.RFC.`8446`.Alert.Description?
+            var master: Swift.String = ""
         }
 
         struct Unavailable: Swift.Error, CustomStringConvertible {
@@ -61,22 +67,25 @@
             }
         }
 
-        func arguments(files: inout [File.Path]) throws -> [Swift.String] {
-            func file(_ contents: [UInt8]) throws -> Swift.String {
-                let path = try File.Path.Temporary.unique(prefix: "tls-fixture-", suffix: ".pem")
-                try File(path).write.atomic(contentsOf: contents.map { Byte($0) })
-                files.append(path)
-                return Swift.String(path)
-            }
+        static func file(_ contents: [UInt8], files: inout [File.Path]) throws -> Swift.String {
+            let path = try File.Path.Temporary.unique(prefix: "tls-fixture-", suffix: ".pem")
+            try File(path).write.atomic(contentsOf: contents.map { Byte($0) })
+            files.append(path)
+            return Swift.String(path)
+        }
+
+        func arguments(files: inout [File.Path], keys: Swift.String) throws -> [Swift.String] {
+            func file(_ contents: [UInt8]) throws -> Swift.String { try Self.file(contents, files: &files) }
             var leaf = Array(chain[0].utf8)
             if flipped {
                 leaf = try IETF.RFC.`7468`.Message(ascii: chain[0]).contents
                 leaf[leaf.count - 1] ^= 0x01
             }
             var arguments = [
-                "s_server", "-accept", "127.0.0.1:0", "-naccept", "1", "-tls1_3", "-groups", groups, "-rev",
-                "-cert", try file(leaf), "-key", try file(Array(key.utf8)),
+                "s_server", "-accept", "127.0.0.1:0", "-naccept", "1", version, "-groups", groups, "-rev",
+                "-cert", try file(leaf), "-key", try file(Array(key.utf8)), "-keylogfile", keys,
             ]
+            if let ciphers { arguments += ["-cipher", ciphers] }
             if flipped { arguments += ["-certform", "DER"] }
             if chain.count > 1 { arguments += ["-cert_chain", try file(Array(chain.dropFirst().joined(separator: "\n").utf8))] }
             if !protocols.isEmpty { arguments += ["-alpn", protocols.joined(separator: ",")] }
@@ -106,28 +115,12 @@
             }
         }
 
-        func run(
-            _ client: TLS.Client,
-            to reference: IETF.RFC.`9525`.Reference? = nil,
-            exchange: Exchange = .echo
-        ) async throws -> Recording {
-            try Self.check()
-            let reference = try reference ?? .dns(IETF.RFC.`1123`.Domain("server.test"))
-            var files: [File.Path] = []
-            defer { for path in files { try? File(path).delete.existing() } }
-            let server = try Process.Spawn.reading(.init(executable: "openssl", arguments: try arguments(files: &files), stdout: .pipe))
-            defer {
-                try? server.terminate()
-                _ = try? server.wait()
-            }
-            let port = try Self.port(of: server)
-            let socket = try await Socket.connect(to: .ipv4(.loopback(port: port)), io: IO.platform())
-            let sent = TLS.Fixture.Tape()
-            let received = TLS.Fixture.Tape()
-            let below = Stream.Duplex(
-                reader: TLS.Fixture.Tape.Reader(base: socket.reader, tape: received),
-                writer: TLS.Fixture.Tape.Writer(base: socket.writer, tape: sent)
-            )
+        static func talk<Reader: Stream.Reader & ~Copyable, Writer: Stream.Writer & ~Copyable>(
+            _ below: consuming Stream.Duplex<Reader, Writer>,
+            client: TLS.Client,
+            to reference: IETF.RFC.`9525`.Reference,
+            exchange: Exchange
+        ) async throws -> Recording where Reader.End == Void, Writer.End == Void, Reader.Failure == Writer.Failure {
             var recording = Recording()
             switch exchange {
             case .echo:
@@ -142,21 +135,63 @@
                 await stream.reader.close()
 
             case .refused:
-                do {
+                func refuse(_ error: TLS.Failure<Reader.Failure>) {
+                    recording.failure = "\(error)"
+                    if case .aborted(let alert)? = error.right { recording.refusal = alert }
+                }
+                do throws(TLS.Failure<Reader.Failure>) {
                     let connection = try await client.connect(below, to: reference)
                     var stream = connection.stream
-                    do {
+                    do throws(TLS.Failure<Reader.Failure>) {
                         _ = try await stream.reader.octets()
                     } catch {
-                        recording.failure = "\(error)"
+                        refuse(error)
                     }
                     await stream.close()
                 } catch {
-                    recording.failure = "\(error)"
+                    refuse(error)
                 }
             }
+            return recording
+        }
+
+        func run(
+            _ client: TLS.Client,
+            to reference: IETF.RFC.`9525`.Reference? = nil,
+            exchange: Exchange = .echo
+        ) async throws -> Recording {
+            try Self.check()
+            let reference = try reference ?? .dns(IETF.RFC.`1123`.Domain("server.test"))
+            var files: [File.Path] = []
+            defer { for path in files { try? File(path).delete.existing() } }
+            let keys = try Self.file([], files: &files)
+            var environment: [Swift.String: Swift.String]?
+            if !extendedMasterSecret {
+                let settings = "openssl_conf = d\n[d]\nssl_conf = s\n[s]\nsystem_default = sd\n[sd]\nOptions = -ExtendedMasterSecret\n"
+                environment = ["OPENSSL_CONF": try Self.file(Array(settings.utf8), files: &files)]
+            }
+            let server = try Process.Spawn.reading(
+                .init(executable: "openssl", arguments: try arguments(files: &files, keys: keys), environment: environment, stdout: .pipe)
+            )
+            defer {
+                try? server.terminate()
+                _ = try? server.wait()
+            }
+            let port = try Self.port(of: server)
+            let socket = try await Socket.connect(to: .ipv4(.loopback(port: port)), io: IO.platform())
+            let sent = TLS.Fixture.Tape()
+            let received = TLS.Fixture.Tape()
+            let below = Stream.Duplex(
+                reader: TLS.Fixture.Tape.Reader(base: socket.reader, tape: received),
+                writer: TLS.Fixture.Tape.Writer(base: socket.writer, tape: sent)
+            )
+            var recording = try await Self.talk(below, client: client, to: reference, exchange: exchange)
             recording.client = sent.recorded
             recording.server = received.recorded
+            let log = Swift.String(decoding: try File(File.Path(keys)).read.bytes().map(\.underlying), as: UTF8.self)
+            if let line = log.split(separator: "\n").first(where: { $0.hasPrefix("CLIENT_RANDOM ") }) {
+                recording.master = Swift.String(line.split(separator: " ")[2])
+            }
             return recording
         }
     }
