@@ -1,3 +1,4 @@
+internal import Cardinal
 internal import IETF_RFC_5288
 internal import IETF_RFC_8446
 internal import NIST_FIPS_197
@@ -59,7 +60,7 @@ extension TLS.Cipher {
         case .tls1_3(let iv, _):
             do {
                 let inner = try IETF.RFC.`8446`.Record.InnerPlaintext(content: content, type: type).bytes
-                let header = try IETF.RFC.`8446`.Record.Protection.additionalData(length: inner.count + TLS.Suite.tagLength)
+                let header = try IETF.RFC.`8446`.Record.Protection.additionalData(length: Cardinal(UInt(inner.count + TLS.Suite.tagLength)))
                 let nonce = try IETF.RFC.`8446`.Record.Protection.nonce(writeIV: iv, sequenceNumber: sequence)
                 let box = try gcm.encrypt(
                     TLS.Suite.octets(inner),
@@ -96,7 +97,7 @@ extension TLS.Cipher {
             guard fragment.count > TLS.Suite.tagLength else { throw .aborted(.decodeError) }
             let plaintext: [UInt8]
             do {
-                let header = try IETF.RFC.`8446`.Record.Protection.additionalData(length: fragment.count)
+                let header = try IETF.RFC.`8446`.Record.Protection.additionalData(length: Cardinal(UInt(fragment.count)))
                 let nonce = try IETF.RFC.`8446`.Record.Protection.nonce(writeIV: iv, sequenceNumber: sequence)
                 plaintext = try decrypt(TLS.Suite.octets(fragment), nonce: TLS.Suite.octets(nonce), header: TLS.Suite.octets(header))
             } catch {
