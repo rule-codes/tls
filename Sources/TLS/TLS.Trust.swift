@@ -39,20 +39,72 @@ extension TLS.Trust {
 }
 
 extension TLS.Trust {
-    public static let bundles: [Swift.String] = [
-        "/etc/ssl/certs/ca-certificates.crt",
-        "/etc/pki/tls/certs/ca-bundle.crt",
-        "/etc/ssl/ca-bundle.pem",
-        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-        "/etc/ssl/cert.pem",
-    ]
+    public struct Store: Sendable, Hashable {
+        public let bundles: [Swift.String]
+        public let added: [Swift.String]
+        public let blocked: [Swift.String]
 
-    public static func platform() throws(IETF.RFC.`7468`.Error) -> TLS.Trust? {
-        for bundle in bundles {
+        public init(bundles: [Swift.String], added: [Swift.String] = [], blocked: [Swift.String] = []) {
+            self.bundles = bundles
+            self.added = added
+            self.blocked = blocked
+        }
+    }
+
+    public static let bundles: [Swift.String] = Store.system.bundles
+
+    public static func platform(
+        store: Store = .system
+    ) throws(IETF.RFC.`7468`.Error) -> TLS.Trust? {
+        var base: [IETF.RFC.`5280`.TrustAnchor]?
+        for bundle in store.bundles {
             guard let path = try? File.Path(bundle), let bytes = try? File(path).read.existing() else {
                 continue
             }
-            return try TLS.Trust(pem: bytes.map { $0.underlying })
+            base = try TLS.Trust(pem: bytes.map { $0.underlying }).anchors
+            break
+        }
+        let added = store.added.flatMap { anchors(in: $0) }
+        guard base != nil || !added.isEmpty else { return nil }
+        let blocked = Set(store.blocked.flatMap { anchors(in: $0) })
+        var seen = Set<IETF.RFC.`5280`.TrustAnchor>()
+        var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
+        for anchor in (base ?? []) + added {
+            guard !blocked.contains(anchor), seen.insert(anchor).inserted else { continue }
+            anchors.append(anchor)
+        }
+        return TLS.Trust(anchors: anchors)
+    }
+
+    static func anchors(in directory: Swift.String) -> [IETF.RFC.`5280`.TrustAnchor] {
+        guard let path = try? File.Path(directory),
+            let entries = try? File.Directory.Contents.list(at: File.Directory(path))
+        else { return [] }
+        var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
+        for entry in entries where entry.type == .file {
+            guard let file = try? entry.path(), let bytes = try? File(file).read.existing() else { continue }
+            anchors.append(contentsOf: blocks(in: bytes.map { $0.underlying }))
+        }
+        return anchors
+    }
+
+    static func blocks(in bytes: [UInt8]) -> [IETF.RFC.`5280`.TrustAnchor] {
+        let begin = Array("-----BEGIN CERTIFICATE-----".utf8)
+        let end = Array("-----END CERTIFICATE-----".utf8)
+        var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
+        var index = 0
+        while let start = find(begin, in: bytes, from: index), let stop = find(end, in: bytes, from: start) {
+            let block = Array(bytes[start..<(stop + end.count)])
+            if let trust = try? TLS.Trust(pem: block) { anchors.append(contentsOf: trust.anchors) }
+            index = stop + end.count
+        }
+        return anchors
+    }
+
+    private static func find(_ needle: [UInt8], in bytes: [UInt8], from start: Int) -> Int? {
+        guard bytes.count >= needle.count, start <= bytes.count - needle.count else { return nil }
+        for index in start...(bytes.count - needle.count) where bytes[index] == needle[0] {
+            if bytes[index..<(index + needle.count)].elementsEqual(needle) { return index }
         }
         return nil
     }
@@ -109,4 +161,27 @@ extension TLS.Trust {
         }
         guard reference.matches(names) else { throw .identity }
     }
+}
+
+extension TLS.Trust.Store {
+
+    public static let system = Store(
+        bundles: [
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/ca-bundle.pem",
+            "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+            "/etc/ssl/cert.pem",
+        ],
+        added: [
+            "/usr/local/share/ca-certificates",
+            "/etc/pki/ca-trust/source/anchors",
+        ],
+        blocked: [
+            "/etc/pki/ca-trust/source/blocklist",
+            "/usr/share/pki/ca-trust-source/blocklist",
+            "/etc/pki/ca-trust/source/blacklist",
+            "/usr/share/pki/ca-trust-source/blacklist",
+        ]
+    )
 }

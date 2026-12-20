@@ -1,3 +1,4 @@
+import Foundation
 import IETF_RFC_1123
 import IETF_RFC_5280
 import IETF_RFC_9525
@@ -118,3 +119,30 @@ extension TLS.Trust.Test.Unit {
         )
     }
 }
+
+#if os(Linux)
+    import File_System
+
+    extension TLS.Trust.Test.Unit {
+        @Test(.timeLimit(.minutes(1)))
+        func `The system store adds the roots of an administrator and drops the distrusted ones`() throws {
+            let directory = "/tmp/tls-trust-\(UInt64.random(in: 0...UInt64.max))"
+            for sub in ["added", "blocked"] { try FileManager.default.createDirectory(atPath: "\(directory)/\(sub)", withIntermediateDirectories: true) }
+            defer { try? FileManager.default.removeItem(atPath: directory) }
+            try (TLS.Fixture.root + "\n" + TLS.Fixture.intermediate).write(toFile: "\(directory)/bundle.crt", atomically: true, encoding: .utf8)
+            try TLS.Fixture.rsaRoot.write(toFile: "\(directory)/added/extra.crt", atomically: true, encoding: .utf8)
+            try ("# distrusted\n" + TLS.Fixture.intermediate).write(toFile: "\(directory)/blocked/bad.p11-kit", atomically: true, encoding: .utf8)
+            let store = TLS.Trust.Store(
+                bundles: ["\(directory)/missing.crt", "\(directory)/bundle.crt"],
+                added: ["\(directory)/added"],
+                blocked: ["\(directory)/blocked"]
+            )
+            let trust = try #require(try TLS.Trust.platform(store: store))
+            let root = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root))
+            let added = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.rsaRoot))
+            let blocked = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.intermediate))
+            #expect(trust.anchors == [root, added])
+            #expect(!trust.anchors.contains(blocked))
+        }
+    }
+#endif
