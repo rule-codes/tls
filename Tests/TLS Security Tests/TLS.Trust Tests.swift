@@ -5,7 +5,8 @@
     import ISO_8824
     import ISO_8825
     import TLS
-    import TLS_Security
+    @testable import TLS_Security
+    import Security
     import Testing
 
     extension TLS.Trust {
@@ -82,6 +83,36 @@
                     ISO.`8824`.GeneralizedTime(year: 2027, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0, fractionalSeconds: 0)
                 )
             }
+        }
+    }
+
+    extension TLS.Trust.Test {
+        @Suite struct Settings {}
+    }
+
+    extension TLS.Trust.Test.Settings {
+        @Test
+        func `A certificate with no settings entry is trusted`() {
+            #expect(TLS.Trust.verdict([]))
+        }
+
+        @Test
+        func `A certificate the administrator distrusts is refused`() {
+            let trust = SecTrustSettingsResult.trustRoot.rawValue
+            let deny = SecTrustSettingsResult.deny.rawValue
+            #expect(!TLS.Trust.verdict([.init(ssl: true, result: trust), .init(ssl: true, result: deny)]))
+            #expect(!TLS.Trust.verdict([.init(ssl: true, result: deny)]))
+        }
+
+        @Test
+        func `A distrust for another policy leaves the certificate trusted`() {
+            let deny = SecTrustSettingsResult.deny.rawValue
+            #expect(TLS.Trust.verdict([.init(ssl: false, result: deny), .init(ssl: true, result: nil)]))
+        }
+
+        @Test
+        func `Settings for other policies only do not trust`() {
+            #expect(!TLS.Trust.verdict([.init(ssl: false, result: nil)]))
         }
     }
 

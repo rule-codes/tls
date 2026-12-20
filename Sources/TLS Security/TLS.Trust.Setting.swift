@@ -38,32 +38,42 @@
             return TLS.Trust(certificates: certificates)
         }
 
+        internal struct Setting: Equatable {
+            var ssl: Bool
+            var result: UInt32?
+        }
+
+        internal static func verdict(_ entries: [Setting]) -> Bool {
+            if entries.isEmpty { return true }
+            var trusted = false
+            for entry in entries where entry.ssl {
+                switch SecTrustSettingsResult(rawValue: entry.result ?? SecTrustSettingsResult.trustRoot.rawValue) {
+                case .deny: return false
+                case .trustRoot, .trustAsRoot: trusted = true
+                default: continue
+                }
+            }
+            return trusted
+        }
+
         private static func trusted(_ certificate: SecCertificate, domains: [SecTrustSettingsDomain]) -> Bool {
             for domain in domains {
                 var settings: CFArray?
                 guard unsafe SecTrustSettingsCopyTrustSettings(certificate, domain, &settings) == errSecSuccess, let settings
                 else { continue }
                 let count = CFArrayGetCount(settings)
-                if count == 0 { return true }
-                var trusted = false
+                var entries: [Setting] = []
                 for index in 0..<count {
                     let entry = unsafe unsafeBitCast(CFArrayGetValueAtIndex(settings, index), to: CFDictionary.self) as NSDictionary
+                    var ssl = true
                     if let policy = entry[kSecTrustSettingsPolicy as String] {
                         let reference = unsafe unsafeBitCast(policy as AnyObject, to: SecPolicy.self)
                         let properties = SecPolicyCopyProperties(reference) as NSDictionary?
-                        let identifier = properties?[kSecPolicyOid as String] as? String
-                        guard identifier == (kSecPolicyAppleSSL as String) else { continue }
+                        ssl = (properties?[kSecPolicyOid as String] as? String) == (kSecPolicyAppleSSL as String)
                     }
-                    let result =
-                        (entry[kSecTrustSettingsResult as String] as? NSNumber)?.uint32Value
-                        ?? SecTrustSettingsResult.trustRoot.rawValue
-                    switch SecTrustSettingsResult(rawValue: result) {
-                    case .deny: return false
-                    case .trustRoot, .trustAsRoot: trusted = true
-                    default: continue
-                    }
+                    entries.append(Setting(ssl: ssl, result: (entry[kSecTrustSettingsResult as String] as? NSNumber)?.uint32Value))
                 }
-                return trusted
+                return verdict(entries)
             }
             return true
         }
