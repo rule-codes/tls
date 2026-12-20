@@ -100,7 +100,6 @@ let package = Package(
                 .product(name: "Random", package: "random"),
                 .product(name: "Time", package: "time"),
                 .product(name: "File System", package: "file-system"),
-                .product(name: "ISO 9945 Kernel Time", package: "iso-9945"),
             ]
         ),
         .target(
