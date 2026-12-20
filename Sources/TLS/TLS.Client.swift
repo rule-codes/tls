@@ -1,5 +1,6 @@
 public import IETF_RFC_5280
 public import IETF_RFC_7301
+public import Kernel
 public import Random
 
 extension TLS {
@@ -18,7 +19,7 @@ extension TLS {
             verification: Verification,
             protocols: [IETF.RFC.`7301`.ProtocolIdentifier] = [.http1_1],
             identity: Identity? = nil,
-            random: any Random.Generator = TLS.Entropy(),
+            random: any Random.Generator = Random.System(),
             time: @escaping @Sendable () -> IETF.RFC.`5280`.Time? = TLS.Clock.now
         ) {
             self.verification = verification

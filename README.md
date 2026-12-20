@@ -55,7 +55,6 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `TLS.Client.Verification` (enum)
 - `TLS.Clock` (enum)
 - `TLS.Connection` (struct)
-- `TLS.Entropy` (struct)
 - `TLS.Error` (enum)
 - `TLS.Failure` (typealias)
 - `TLS.Reader` (struct)
