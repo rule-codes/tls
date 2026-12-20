@@ -5,11 +5,6 @@ public import Stream
 
 extension TLS {
     public struct Reader<Below: Stream.Reader & ~Copyable>: ~Copyable where Below.End == Void {
-        enum State {
-            case open, ended
-            case failed(TLS.Error)
-        }
-
         var records: Stream.Messages<Below, TLS.Record.Decoder>
         var messages = IETF.RFC.`8446`.Handshake.Reader()
         var rest: ArraySlice<Byte> = []

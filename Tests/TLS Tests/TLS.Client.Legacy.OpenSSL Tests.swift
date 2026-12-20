@@ -64,7 +64,7 @@
         }
 
         @Test
-        func `A server without the extended master secret is refused`() async throws {
+        func `A server without the extended secret is refused`() async throws {
             var server = Self.server("ecdsa")
             server.extendedMasterSecret = false
             let recording = try await server.run(try Self.client("ecdsa"), exchange: .refused)

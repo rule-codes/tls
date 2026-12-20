@@ -8,7 +8,7 @@ extension TLS.Fixture {
 
         var prelude = false
 
-        var master = ""
+        var primary = ""
     }
 }
 
@@ -17,7 +17,7 @@ extension TLS.Fixture.Session {
 
     static func octets(_ hex: Swift.String) -> [UInt8] {
         let digits = hex.utf8.compactMap { UInt8(Swift.String(UnicodeScalar($0)), radix: 16) }
-        return stride(from: 0, to: digits.count - 1, by: 2).map { digits[$0] << 4 | digits[$0 + 1] }
+        return digits.indices.dropLast().filter { $0 % 2 == 0 }.map { digits[$0] << 4 | digits[$0 + 1] }
     }
 }
 
@@ -628,7 +628,7 @@ extension TLS.Fixture.Session {
             41f42f8d5edbba446c38f74614fbcb6edccbff4be567c2bd06475ac3e9fdab95d347779c9f170303001eca82b241f42f
             8d5f10d5f599550e7a73b6c6afac55992983c95d055adeb5
             """,
-        master: "340870593c45ec4347c14d8527c222c26385a887e2db7b9528dd7a81f072938cfcad8342ff612cea0f1573054b5979e9"
+        primary: "340870593c45ec4347c14d8527c222c26385a887e2db7b9528dd7a81f072938cfcad8342ff612cea0f1573054b5979e9"
     )
 }
 
@@ -678,7 +678,7 @@ extension TLS.Fixture.Session {
             cd2eee916bded5f0ed61bd84fba14922c620c86598f7ab0aacb32ce13127d7dc170303001ece33823f863568c2dac322
             38d70d5420732a29a69a974fd0525d7fc220da
             """,
-        master: "3ceb6b7408023a6998682c5c7941440fb64da64df6b01120e2579e21d60aecea29c7a240caa78588f834b7576dfb97be"
+        primary: "3ceb6b7408023a6998682c5c7941440fb64da64df6b01120e2579e21d60aecea29c7a240caa78588f834b7576dfb97be"
     )
 }
 

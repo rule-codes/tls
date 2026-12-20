@@ -54,7 +54,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/random", branch: "main"),
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
-        .package(url: "https://github.com/rule-codes/iso-9945", branch: "main"),
         .package(url: "https://github.com/rule-codes/socket", branch: "main", traits: ["Event"]),
         .package(url: "https://github.com/rule-codes/process", branch: "main"),
         .package(url: "https://github.com/rule-codes/environment", branch: "main"),

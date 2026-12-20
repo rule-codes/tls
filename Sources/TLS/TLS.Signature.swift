@@ -43,14 +43,41 @@ extension TLS.Signature {
         _ certificate: IETF.RFC.`5280`.Certificate,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
     ) -> Bool {
+        do throws(Failure) {
+            return try check(certificate, key: key)
+        } catch {
+            return false
+        }
+    }
+
+    static func verify(
+        _ signature: [UInt8],
+        of content: [UInt8],
+        scheme: IETF.RFC.`8446`.Extension.SignatureScheme,
+        key: IETF.RFC.`5280`.SubjectPublicKeyInfo
+    ) -> Bool {
+        do throws(Failure) {
+            return try check(signature, of: content, scheme: scheme, key: key)
+        } catch {
+            return false
+        }
+    }
+
+    static func check(
+        _ certificate: IETF.RFC.`5280`.Certificate,
+        key: IETF.RFC.`5280`.SubjectPublicKeyInfo
+    ) throws(Failure) -> Bool {
         let signature = Array(certificate.signatureValue.bytes)
         let message = certificate.tbsCertificateBytes
         switch key.algorithm.algorithm {
         case IETF.RFC.`8017`.Identifier.rsaEncryption:
-            guard
-                let rsa = try? IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes)),
-                let algorithm = try? IETF.RFC.`8017`.Algorithm(derEncoded: Self.der(certificate.signatureAlgorithm))
-            else { return false }
+            let rsa = try rsa(key)
+            let algorithm: IETF.RFC.`8017`.Algorithm
+            do throws(ISO.`8824`.Error) {
+                algorithm = try IETF.RFC.`8017`.Algorithm(derEncoded: Self.der(certificate.signatureAlgorithm))
+            } catch {
+                throw .malformed
+            }
             switch algorithm {
             case .pkcs1(let scheme): return scheme.verify(signature, for: message, key: rsa)
             case .pss(let scheme): return scheme.verify(signature, for: message, key: rsa)
@@ -58,11 +85,30 @@ extension TLS.Signature {
             }
 
         default:
-            guard
-                let algorithm = try? IETF.RFC.`5758`.Signature(certificate.signatureAlgorithm),
-                let digest = Self.digest(message, hash: algorithm)
-            else { return false }
-            return Self.ecdsa(signature, digest: digest, key: key)
+            let algorithm: IETF.RFC.`5758`.Signature
+            do throws(ISO.`8824`.Error) {
+                algorithm = try IETF.RFC.`5758`.Signature(certificate.signatureAlgorithm)
+            } catch {
+                throw .malformed
+            }
+            guard let digest = Self.digest(message, hash: algorithm) else { throw .unsupported }
+            return try Self.ecdsa(signature, digest: digest, key: key)
+        }
+    }
+
+    static func rsa(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) throws(Failure) -> IETF.RFC.`8017`.Key {
+        do throws(ISO.`8824`.Error) {
+            return try IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes))
+        } catch {
+            throw .malformed
+        }
+    }
+
+    static func point(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) throws(Failure) -> IETF.RFC.`5480`.PublicKey {
+        do throws(ISO.`8824`.Error) {
+            return try IETF.RFC.`5480`.PublicKey(key)
+        } catch {
+            throw .malformed
         }
     }
 
@@ -76,68 +122,71 @@ extension TLS.Signature {
         }
     }
 
-    static func ecdsa(_ signature: [UInt8], digest: [UInt8], key: IETF.RFC.`5280`.SubjectPublicKeyInfo) -> Bool {
-        guard
-            let ec = try? IETF.RFC.`5480`.PublicKey(key),
-            case .uncompressed(let x, let y) = ec.point,
-            let value = try? IETF.RFC.`3279`.`Ecdsa-Sig-Value`(derEncoded: signature)
-        else { return false }
+    static func ecdsa(
+        _ signature: [UInt8],
+        digest: [UInt8],
+        key: IETF.RFC.`5280`.SubjectPublicKeyInfo
+    ) throws(Failure) -> Bool {
+        let ec = try point(key)
+        guard case .uncompressed(let x, let y) = ec.point else { throw .unsupported }
+        let value: IETF.RFC.`3279`.`Ecdsa-Sig-Value`
+        do throws(ISO.`8824`.Error) {
+            value = try IETF.RFC.`3279`.`Ecdsa-Sig-Value`(derEncoded: signature)
+        } catch {
+            throw .malformed
+        }
         switch ec.curve {
         case .secp256r1:
-            guard
-                let p256 = try? NIST.FIPS.`186`.`5`.ECDSA.P256.PublicKey(x: x, y: y),
-                let signature = try? NIST.FIPS.`186`.`5`.ECDSA.P256.Signature(r: value.r, s: value.s)
-            else { return false }
-            return p256.isValidSignature(signature, digest: digest)
+            do throws(NIST.FIPS.`186`.`5`.ECDSA.P256.Error) {
+                let p256 = try NIST.FIPS.`186`.`5`.ECDSA.P256.PublicKey(x: x, y: y)
+                let signature = try NIST.FIPS.`186`.`5`.ECDSA.P256.Signature(r: value.r, s: value.s)
+                return p256.isValidSignature(signature, digest: digest)
+            } catch {
+                throw .invalid
+            }
 
         case .secp384r1:
-            guard
-                let p384 = try? NIST.FIPS.`186`.`5`.ECDSA.P384.PublicKey(x: x, y: y),
-                let signature = try? NIST.FIPS.`186`.`5`.ECDSA.P384.Signature(r: value.r, s: value.s)
-            else { return false }
-            return p384.isValidSignature(signature, digest: digest)
+            do throws(NIST.FIPS.`186`.`5`.ECDSA.P384.Error) {
+                let p384 = try NIST.FIPS.`186`.`5`.ECDSA.P384.PublicKey(x: x, y: y)
+                let signature = try NIST.FIPS.`186`.`5`.ECDSA.P384.Signature(r: value.r, s: value.s)
+                return p384.isValidSignature(signature, digest: digest)
+            } catch {
+                throw .invalid
+            }
 
         default:
-            return false
+            throw .unsupported
         }
     }
 
-    static func verify(
+    static func check(
         _ signature: [UInt8],
         of content: [UInt8],
         scheme: IETF.RFC.`8446`.Extension.SignatureScheme,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
-    ) -> Bool {
+    ) throws(Failure) -> Bool {
         switch scheme {
         case .ecdsaSecp256r1Sha256:
-            guard
-                let ec = try? IETF.RFC.`5480`.PublicKey(key),
-                ec.curve == .secp256r1,
+            guard try point(key).curve == .secp256r1,
                 let digest = Self.digest(content, hash: .ecdsaWithSHA256)
-            else { return false }
-            return Self.ecdsa(signature, digest: digest, key: key)
+            else { throw .unsupported }
+            return try Self.ecdsa(signature, digest: digest, key: key)
 
         case .ecdsaSecp384r1Sha384:
-            guard
-                let ec = try? IETF.RFC.`5480`.PublicKey(key),
-                ec.curve == .secp384r1,
+            guard try point(key).curve == .secp384r1,
                 let digest = Self.digest(content, hash: .ecdsaWithSHA384)
-            else { return false }
-            return Self.ecdsa(signature, digest: digest, key: key)
+            else { throw .unsupported }
+            return try Self.ecdsa(signature, digest: digest, key: key)
 
         case .rsaPssRsaeSha256, .rsaPssRsaeSha384:
-            guard
-                key.algorithm.algorithm == IETF.RFC.`8017`.Identifier.rsaEncryption,
-                let rsa = try? IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes))
-            else { return false }
+            guard key.algorithm.algorithm == IETF.RFC.`8017`.Identifier.rsaEncryption else { throw .unsupported }
+            let rsa = try rsa(key)
             let hash: IETF.RFC.`8017`.Hash = scheme == .rsaPssRsaeSha256 ? .sha256 : .sha384
             return IETF.RFC.`8017`.RSASSA.PSS(hash).verify(signature, for: content, key: rsa)
 
         case .rsaPkcs1Sha256, .rsaPkcs1Sha384, .rsaPkcs1Sha512:
-            guard
-                key.algorithm.algorithm == IETF.RFC.`8017`.Identifier.rsaEncryption,
-                let rsa = try? IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes))
-            else { return false }
+            guard key.algorithm.algorithm == IETF.RFC.`8017`.Identifier.rsaEncryption else { throw .unsupported }
+            let rsa = try rsa(key)
             let hash: IETF.RFC.`8017`.Hash =
                 switch scheme {
                 case .rsaPkcs1Sha256: .sha256
@@ -147,7 +196,7 @@ extension TLS.Signature {
             return IETF.RFC.`8017`.RSASSA.PKCS1(hash).verify(signature, for: content, key: rsa)
 
         default:
-            return false
+            throw .unsupported
         }
     }
 

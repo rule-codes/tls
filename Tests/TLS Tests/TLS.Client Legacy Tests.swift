@@ -38,8 +38,8 @@ extension TLS.Client.Test.`TLS 1.2` {
     static func server(of session: Session) throws -> TLS.Cipher {
         let client = Session.octets(session.client)
         let server = Session.octets(session.server)
-        let master = try IETF.RFC.`5246`.MasterSecret(bytes: Session.octets(session.master).map { Byte($0) })
-        let block = master.keyBlock(
+        let primary = try IETF.RFC.`5246`.MasterSecret(bytes: Session.octets(session.primary).map { Byte($0) })
+        let block = primary.keyBlock(
             serverRandom: try IETF.RFC.`5246`.Random(server[11..<43].map { Byte($0) }),
             clientRandom: try IETF.RFC.`5246`.Random(client[11..<43].map { Byte($0) }),
             lengths: IETF.RFC.`5289`.Suite.ecdheEcdsaWithAes128GcmSha256.keyBlockLengths,
@@ -109,7 +109,7 @@ extension TLS.Client.Test.`TLS 1.2` {
         let session = Session(
             client: Session.legacy.client,
             server: Self.hex(Array(octets[..<kept]) + request.map(\.underlying)),
-            master: Session.legacy.master
+            primary: Session.legacy.primary
         )
 
         let ends = Stream.Memory.pair(capacity: 65_536)

@@ -39,18 +39,6 @@ extension TLS.Trust {
 }
 
 extension TLS.Trust {
-    public struct Store: Sendable, Hashable {
-        public let bundles: [Swift.String]
-        public let added: [Swift.String]
-        public let blocked: [Swift.String]
-
-        public init(bundles: [Swift.String], added: [Swift.String] = [], blocked: [Swift.String] = []) {
-            self.bundles = bundles
-            self.added = added
-            self.blocked = blocked
-        }
-    }
-
     public static let bundles: [Swift.String] = Store.system.bundles
 
     public static func platform(
@@ -58,10 +46,13 @@ extension TLS.Trust {
     ) throws(IETF.RFC.`7468`.Error) -> TLS.Trust? {
         var base: [IETF.RFC.`5280`.TrustAnchor]?
         for bundle in store.bundles {
-            guard let path = try? File.Path(bundle), let bytes = try? File(path).read.existing() else {
+            let bytes: [UInt8]
+            do throws(Failure) {
+                bytes = try contents(of: bundle)
+            } catch {
                 continue
             }
-            base = try TLS.Trust(pem: bytes.map { $0.underlying }).anchors
+            base = try TLS.Trust(pem: bytes).anchors
             break
         }
         let added = store.added.flatMap { anchors(in: $0) }
@@ -76,16 +67,67 @@ extension TLS.Trust {
         return TLS.Trust(anchors: anchors)
     }
 
+    static func contents(of location: Swift.String) throws(Failure) -> [UInt8] {
+        let path: File.Path
+        do throws(File.Path.Error) {
+            path = try File.Path(location)
+        } catch {
+            throw .unreadable
+        }
+        return try contents(at: path)
+    }
+
+    static func contents(at path: File.Path) throws(Failure) -> [UInt8] {
+        let bytes: [Byte]?
+        do throws(File.System.Read.Full.Error) {
+            bytes = try File(path).read.existing()
+        } catch {
+            throw .unreadable
+        }
+        guard let bytes else { throw .unreadable }
+        return bytes.map { $0.underlying }
+    }
+
     static func anchors(in directory: Swift.String) -> [IETF.RFC.`5280`.TrustAnchor] {
-        guard let path = try? File.Path(directory),
-            let entries = try? File.Directory.Contents.list(at: File.Directory(path))
-        else { return [] }
+        let entries: [File.Directory.Entry]
+        do throws(Failure) {
+            entries = try listing(of: directory)
+        } catch {
+            return []
+        }
         var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
         for entry in entries where entry.type == .file {
-            guard let file = try? entry.path(), let bytes = try? File(file).read.existing() else { continue }
-            anchors.append(contentsOf: blocks(in: bytes.map { $0.underlying }))
+            let bytes: [UInt8]
+            do throws(Failure) {
+                bytes = try contents(at: try location(of: entry))
+            } catch {
+                continue
+            }
+            anchors.append(contentsOf: blocks(in: bytes))
         }
         return anchors
+    }
+
+    static func listing(of directory: Swift.String) throws(Failure) -> [File.Directory.Entry] {
+        let path: File.Path
+        do throws(File.Path.Error) {
+            path = try File.Path(directory)
+        } catch {
+            throw .unreadable
+        }
+        do throws(File.Directory.Contents.Error) {
+            return try File.Directory.Contents.list(at: File.Directory(path))
+        } catch {
+            throw .unreadable
+        }
+    }
+
+    static func location(of entry: File.Directory.Entry) throws(Failure) -> File.Path {
+        do {
+            return try entry.path()
+        } catch {
+            throw .unreadable
+        }
     }
 
     static func blocks(in bytes: [UInt8]) -> [IETF.RFC.`5280`.TrustAnchor] {
@@ -95,7 +137,9 @@ extension TLS.Trust {
         var index = 0
         while let start = find(begin, in: bytes, from: index), let stop = find(end, in: bytes, from: start) {
             let block = Array(bytes[start..<(stop + end.count)])
-            if let trust = try? TLS.Trust(pem: block) { anchors.append(contentsOf: trust.anchors) }
+            do throws(IETF.RFC.`7468`.Error) {
+                anchors.append(contentsOf: try TLS.Trust(pem: block).anchors)
+            } catch {}
             index = stop + end.count
         }
         return anchors
@@ -161,27 +205,4 @@ extension TLS.Trust {
         }
         guard reference.matches(names) else { throw .identity }
     }
-}
-
-extension TLS.Trust.Store {
-
-    public static let system = TLS.Trust.Store(
-        bundles: [
-            "/etc/ssl/certs/ca-certificates.crt",
-            "/etc/pki/tls/certs/ca-bundle.crt",
-            "/etc/ssl/ca-bundle.pem",
-            "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-            "/etc/ssl/cert.pem",
-        ],
-        added: [
-            "/usr/local/share/ca-certificates",
-            "/etc/pki/ca-trust/source/anchors",
-        ],
-        blocked: [
-            "/etc/pki/ca-trust/source/blocklist",
-            "/usr/share/pki/ca-trust-source/blocklist",
-            "/etc/pki/ca-trust/source/blacklist",
-            "/usr/share/pki/ca-trust-source/blacklist",
-        ]
-    )
 }

@@ -11,7 +11,7 @@ internal import Stream
 extension TLS.Handshake.Legacy {
     struct Keys {
         let messages: [[Byte]]
-        let master: IETF.RFC.`5246`.MasterSecret
+        let primary: IETF.RFC.`5246`.MasterSecret
         let client: TLS.Cipher
         let server: TLS.Cipher
     }

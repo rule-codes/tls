@@ -19,7 +19,7 @@ extension TLS.Client.Identity.Test {
             verification: .trusted(TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.authenticationRoot)])),
             identity: identity,
             random: TLS.Fixture.Counter(),
-            time: { try? TLS.Fixture.time() }
+            time: { TLS.Fixture.now() }
         )
     }
 

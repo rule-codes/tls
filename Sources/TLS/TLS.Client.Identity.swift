@@ -44,9 +44,17 @@ extension TLS.Client.Identity {
 }
 
 extension TLS.Client.Identity {
-    static let ecPrivateKey = try? IETF.RFC.`7468`.Label("EC PRIVATE KEY")
+    static let ecPrivateKey = label("EC PRIVATE KEY")
 
-    static let rsaPrivateKey = try? IETF.RFC.`7468`.Label("RSA PRIVATE KEY")
+    static let rsaPrivateKey = label("RSA PRIVATE KEY")
+
+    static func label(_ text: Swift.String) -> IETF.RFC.`7468`.Label? {
+        do throws(IETF.RFC.`7468`.Error) {
+            return try IETF.RFC.`7468`.Label(text)
+        } catch {
+            return nil
+        }
+    }
 
     static func messages<Bytes: Swift.Collection>(_ bytes: Bytes) throws(Error) -> [IETF.RFC.`7468`.Message]
     where Bytes.Element == UInt8 {

@@ -45,7 +45,7 @@
             var negotiated: IETF.RFC.`7301`.ProtocolIdentifier?
             var failure: Swift.String?
             var refusal: IETF.RFC.`8446`.Alert.Description?
-            var master: Swift.String = ""
+            var primary: Swift.String = ""
         }
 
         struct Unavailable: Swift.Error, CustomStringConvertible {
@@ -79,7 +79,7 @@
             var leaf = Array(chain[0].utf8)
             if flipped {
                 leaf = try IETF.RFC.`7468`.Message(ascii: chain[0]).contents
-                leaf[leaf.count - 1] ^= 0x01
+                leaf[leaf.index(before: leaf.endIndex)] ^= 0x01
             }
             var arguments = [
                 "s_server", "-accept", "127.0.0.1:0", "-naccept", "1", version, "-groups", groups, "-rev",
@@ -190,7 +190,7 @@
             recording.server = received.recorded
             let log = Swift.String(decoding: try File(File.Path(keys)).read.bytes().map(\.underlying), as: UTF8.self)
             if let line = log.split(separator: "\n").first(where: { $0.hasPrefix("CLIENT_RANDOM ") }) {
-                recording.master = Swift.String(line.split(separator: " ")[2])
+                recording.primary = Swift.String(line.split(separator: " ")[2])
             }
             return recording
         }

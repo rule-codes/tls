@@ -29,7 +29,7 @@ extension TLS.Writer: Stream.Writer where Below: ~Copyable {
     }
 
     public consuming func finish(_ bytes: Span<Byte>, _ end: Void) async throws(TLS.Failure<Below.Failure>) {
-        let last = bytes.isEmpty ? 0 : (bytes.count - 1) / Self.piece * Self.piece
+        let last = (bytes.indices.last ?? 0) / Self.piece * Self.piece
         var sealed: [Byte] = []
         do throws(TLS.Failure<Below.Failure>) {
             try await write(bytes.extracting(..<last))
@@ -45,9 +45,13 @@ extension TLS.Writer: Stream.Writer where Below: ~Copyable {
     }
 
     public consuming func close() async {
-        guard !broken, let alert = link.fault?.alert,
-            let sealed = try? seal(IETF.RFC.`8446`.Alert.fatal(alert).bytes, type: .alert)
-        else { return await below.close() }
+        guard !broken, let alert = link.fault?.alert else { return await below.close() }
+        let sealed: [Byte]
+        do throws(TLS.Error) {
+            sealed = try seal(IETF.RFC.`8446`.Alert.fatal(alert).bytes, type: .alert)
+        } catch {
+            return await below.close()
+        }
         do throws(Below.Failure) { try await below.finish(sealed.span, ()) } catch {}
     }
 }

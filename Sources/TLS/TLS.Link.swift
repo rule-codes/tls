@@ -2,11 +2,7 @@ internal import Synchronization
 
 extension TLS {
     final class Link: Sendable {
-        struct State {
-            var owesUpdate = false
-            var fault: TLS.Error?
-        }
-
+        // SAFETY: a lock, since the reader and the writer share this state from separate tasks and each access is one short change; an actor would make both wait on a hop.
         private let state = Mutex(State())
     }
 }

@@ -1,6 +1,6 @@
 public import IETF_RFC_5280
 public import IETF_RFC_7301
-public import Kernel
+internal import Kernel
 public import Random
 
 extension TLS {
@@ -15,11 +15,11 @@ extension TLS {
 
         public var time: @Sendable () -> IETF.RFC.`5280`.Time?
 
-        public init(
+        public init<Generator: Random.Generator>(
             verification: Verification,
             protocols: [IETF.RFC.`7301`.ProtocolIdentifier] = [.http1_1],
             identity: Identity? = nil,
-            random: any Random.Generator = Random.System(),
+            random: Generator,
             time: @escaping @Sendable () -> IETF.RFC.`5280`.Time? = TLS.Clock.now
         ) {
             self.verification = verification
@@ -28,5 +28,16 @@ extension TLS {
             self.random = random
             self.time = time
         }
+    }
+}
+
+extension TLS.Client {
+    public init(
+        verification: Verification,
+        protocols: [IETF.RFC.`7301`.ProtocolIdentifier] = [.http1_1],
+        identity: Identity? = nil,
+        time: @escaping @Sendable () -> IETF.RFC.`5280`.Time? = TLS.Clock.now
+    ) {
+        self.init(verification: verification, protocols: protocols, identity: identity, random: Random.System(), time: time)
     }
 }

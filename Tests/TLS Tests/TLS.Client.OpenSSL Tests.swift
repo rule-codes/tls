@@ -26,7 +26,7 @@
             server.groups = groups
             let client = TLS.Client(
                 verification: .trusted(TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])),
-                time: { try? TLS.Fixture.time() }
+                time: { TLS.Fixture.now() }
             )
             let recording = try await server.run(client)
             #expect(recording.negotiated == IETF.RFC.`7301`.ProtocolIdentifier.http1_1)

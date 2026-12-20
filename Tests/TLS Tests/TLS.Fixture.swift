@@ -60,6 +60,14 @@ extension TLS.Fixture {
         [try certificate(leaf), try certificate(intermediate)]
     }
 
+    static func now() -> IETF.RFC.`5280`.Time? {
+        do {
+            return try time()
+        } catch {
+            return nil
+        }
+    }
+
     static func time(year: Int = 2027) throws -> IETF.RFC.`5280`.Time {
         try IETF.RFC.`5280`.Time(
             ISO.`8824`.GeneralizedTime(year: year, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0, fractionalSeconds: 0)

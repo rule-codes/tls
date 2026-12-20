@@ -126,7 +126,7 @@
 
                         var prelude = false
 
-                        var master = ""
+                        var primary = ""
                     }
                 }
 
@@ -135,7 +135,7 @@
 
                     static func octets(_ hex: Swift.String) -> [UInt8] {
                         let digits = hex.utf8.compactMap { UInt8(Swift.String(UnicodeScalar($0)), radix: 16) }
-                        return stride(from: 0, to: digits.count - 1, by: 2).map { digits[$0] << 4 | digits[$0 + 1] }
+                        return digits.indices.dropLast().filter { $0 % 2 == 0 }.map { digits[$0] << 4 | digits[$0 + 1] }
                     }
                 }
 
@@ -150,7 +150,7 @@
                                 \"\"\",
                             server: \"\"\"
                     \(hex(recording.server))
-                                \"\"\"\(entry.prelude ? ",\n        prelude: true" : "")\(entry.server.version == "-tls1_2" ? ",\n        master: \"\(recording.master)\"" : "")
+                                \"\"\"\(entry.prelude ? ",\n        prelude: true" : "")\(entry.server.version == "-tls1_2" ? ",\n        primary: \"\(recording.primary)\"" : "")
                         )
                     }
 

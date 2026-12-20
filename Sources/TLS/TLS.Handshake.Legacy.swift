@@ -63,12 +63,12 @@ extension TLS.Handshake {
         }
         try await writer.send(IETF.RFC.`5246`.ChangeCipherSpec().bytes, type: IETF.RFC.`5246`.ChangeCipherSpec.contentType)
         writer.cipher = keys.client
-        try await writer.send(try Failure.lifting { () throws(TLS.Error) in try finished(.client, master: keys.master) })
+        try await writer.send(try Failure.lifting { () throws(TLS.Error) in try finished(.client, primary: keys.primary) })
 
         try await reader.change(to: keys.server)
         let last = try await reader.message()
         try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
-            try legacyFinished(last, master: keys.master)
+            try legacyFinished(last, primary: keys.primary)
             guard pending == 0 else { throw .aborted(.unexpectedMessage) }
         }
         reader.records.decoder.finished = true
@@ -87,11 +87,11 @@ extension TLS.Handshake {
             guard !types.contains(data.type) else { throw .aborted(.illegalParameter) }
             types.append(data.type)
         }
-        guard let master = hello.extensions.first(where: { $0.type == IETF.RFC.`7627`.Extension.extensionType }) else {
+        guard let primary = hello.extensions.first(where: { $0.type == IETF.RFC.`7627`.Extension.extensionType }) else {
             throw .aborted(.handshakeFailure)
         }
         do throws(IETF.RFC.`7627`.Extension.Error) {
-            _ = try IETF.RFC.`7627`.Extension(binary: master.data)
+            _ = try IETF.RFC.`7627`.Extension(binary: primary.data)
         } catch {
             throw .aborted(.decodeError)
         }
@@ -212,12 +212,12 @@ extension TLS.Handshake {
         } catch {
             throw .aborted(.internalError)
         }
-        let master = IETF.RFC.`7627`.masterSecret(
+        let primary = IETF.RFC.`7627`.masterSecret(
             preMasterSecret: TLS.Suite.bytes(secret),
             sessionHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )
-        let block = master.keyBlock(
+        let block = primary.keyBlock(
             serverRandom: legacy.server,
             clientRandom: legacy.client,
             lengths: legacy.suite.keyBlockLengths,
@@ -225,7 +225,7 @@ extension TLS.Handshake {
         )
         return Legacy.Keys(
             messages: messages,
-            master: master,
+            primary: primary,
             client: try TLS.Cipher(key: block.clientWriteKey, salt: block.clientWriteIV),
             server: try TLS.Cipher(key: block.serverWriteKey, salt: block.serverWriteIV)
         )
@@ -233,11 +233,11 @@ extension TLS.Handshake {
 
     mutating func finished(
         _ sender: IETF.RFC.`5246`.Handshake.Finished.Sender,
-        master: IETF.RFC.`5246`.MasterSecret
+        primary: IETF.RFC.`5246`.MasterSecret
     ) throws(TLS.Error) -> [Byte] {
         let finished = IETF.RFC.`5246`.Handshake.Finished(
             sender: sender,
-            masterSecret: master,
+            masterSecret: primary,
             handshakeHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )
@@ -250,11 +250,11 @@ extension TLS.Handshake {
         }
     }
 
-    mutating func legacyFinished(_ message: IETF.RFC.`8446`.Handshake.Message, master: IETF.RFC.`5246`.MasterSecret) throws(TLS.Error) {
+    mutating func legacyFinished(_ message: IETF.RFC.`8446`.Handshake.Message, primary: IETF.RFC.`5246`.MasterSecret) throws(TLS.Error) {
         guard message.type == IETF.RFC.`5246`.Handshake.Finished.handshakeType else { throw .aborted(.unexpectedMessage) }
         let expected = IETF.RFC.`5246`.Handshake.Finished(
             sender: .server,
-            masterSecret: master,
+            masterSecret: primary,
             handshakeHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )

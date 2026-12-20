@@ -54,8 +54,10 @@ extension TLS.Handshake {
         let x25519 = try random(Shares.X25519.length)
         while true {
             let scalar = try random(32)
-            if let key = try? Shares.P256.PrivateKey(rawRepresentation: scalar) {
-                return Shares(x25519: x25519, p256: key)
+            do throws(NIST.FIPS.`186`.`5`.ECDSA.P256.Error) {
+                return Shares(x25519: x25519, p256: try Shares.P256.PrivateKey(rawRepresentation: scalar))
+            } catch {
+                continue
             }
         }
     }

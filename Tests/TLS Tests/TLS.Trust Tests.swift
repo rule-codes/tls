@@ -85,7 +85,7 @@ extension TLS.Trust.Test.`Edge Case` {
     func `A chain whose leaf signature does not verify is refused`() throws {
         let leaf = try TLS.Fixture.certificate(TLS.Fixture.leaf)
         var signature = Array(leaf.signatureValue.bytes)
-        signature[signature.count - 1] ^= 1
+        signature[signature.index(before: signature.endIndex)] ^= 1
         let forged = try IETF.RFC.`5280`.Certificate(
             tbsCertificate: leaf.tbsCertificate,
             signatureAlgorithm: leaf.signatureAlgorithm,

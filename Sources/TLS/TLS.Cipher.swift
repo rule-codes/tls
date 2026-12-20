@@ -6,11 +6,6 @@ internal import NIST_SP_800_38D
 
 extension TLS {
     struct Cipher: Sendable {
-        enum Form: Sendable {
-            case tls1_3(iv: [Byte], secret: [Byte])
-            case tls1_2(salt: [Byte])
-        }
-
         let gcm: NIST.SP.`800`.`38D`.GCM
         let form: Form
         var sequence: UInt64 = 0
@@ -38,6 +33,7 @@ extension TLS {
 }
 
 extension TLS.Cipher {
+
     var secret: [Byte]? {
         guard case .tls1_3(_, let secret) = form else { return nil }
         return secret

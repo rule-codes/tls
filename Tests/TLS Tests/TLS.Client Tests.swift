@@ -24,7 +24,7 @@ extension TLS.Client.Test {
             verification: .trusted(TLS.Trust(certificates: try roots.map(TLS.Fixture.certificate))),
             protocols: protocols,
             random: TLS.Fixture.Counter(),
-            time: { try? TLS.Fixture.time() }
+            time: { TLS.Fixture.now() }
         )
     }
 
@@ -186,19 +186,26 @@ extension TLS.Client.Test {
         let ends = Stream.Memory.pair(capacity: 65_536)
         var server = ends.second
         async let first = refuse(on: &server)
-        _ = try? await client.connect(ends.first, to: .dns(IETF.RFC.`1123`.Domain("server.test")))
+        do {
+            _ = try await client.connect(ends.first, to: .dns(IETF.RFC.`1123`.Domain("server.test")))
+        } catch {}
         let record = await first
         return try IETF.RFC.`8446`.Handshake.ClientHello(binary: record[9...].map { Byte($0) })
     }
 
     static func refuse(on stream: inout Stream.Memory.Duplex) async -> [UInt8] {
         var received: [UInt8] = []
-        while received.count < 5 || received.count < 5 + (Int(received[3]) << 8 | Int(received[4])),
-            let octets = try? await stream.reader.octets()
-        {
-            received += octets
+        while received.count < 5 || received.count < 5 + (Int(received[3]) << 8 | Int(received[4])) {
+            do {
+                guard let octets = try await stream.reader.octets() else { break }
+                received += octets
+            } catch {
+                break
+            }
         }
-        try? await stream.writer.send([0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28])
+        do {
+            try await stream.writer.send([0x15, 0x03, 0x03, 0x00, 0x02, 0x02, 0x28])
+        } catch {}
         return received
     }
 }
