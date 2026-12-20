@@ -85,7 +85,7 @@ let package = Package(
                 .product(name: "IETF RFC 8017", package: "ietf-rfc-8017"),
                 .product(name: "NIST FIPS 186-5", package: "nist-fips-186-5"),
                 .product(name: "NIST SP 800-56A", package: "nist-sp-800-56a"),
-                .product(name: "FIPS 180-4", package: "nist-fips-180-4"),
+                .product(name: "NIST FIPS 180-4", package: "nist-fips-180-4"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "IETF RFC 7468", package: "ietf-rfc-7468"),
                 .product(name: "IETF RFC 5915", package: "ietf-rfc-5915"),
