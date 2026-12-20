@@ -53,7 +53,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-791", branch: "main"),
         .package(url: "https://github.com/rule-codes/random", branch: "main"),
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
-        .package(url: "https://github.com/rule-codes/calendar", branch: "main", traits: ["Gregorian"]),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
         .package(url: "https://github.com/rule-codes/iso-9945", branch: "main"),
         .package(url: "https://github.com/rule-codes/socket", branch: "main", traits: ["Event"]),
@@ -100,7 +99,6 @@ let package = Package(
                 .product(name: "IETF RFC 1123", package: "ietf-rfc-1123"),
                 .product(name: "Random", package: "random"),
                 .product(name: "Time", package: "time"),
-                .product(name: "Calendar Gregorian", package: "calendar"),
                 .product(name: "File System", package: "file-system"),
                 .product(name: "ISO 9945 Kernel Time", package: "iso-9945"),
             ]
