@@ -165,7 +165,7 @@ extension TLS.Trust {
 
 extension TLS.Trust.Store {
 
-    public static let system = Store(
+    public static let system = TLS.Trust.Store(
         bundles: [
             "/etc/ssl/certs/ca-certificates.crt",
             "/etc/pki/tls/certs/ca-bundle.crt",
