@@ -4,6 +4,7 @@ import TLS
 
 extension TLS.Fixture {
     final class Tape: Sendable {
+        // SAFETY: a Mutex, not an actor: it guards only short appends and reads of this record, none across an await; no atomic holds a collection.
         let octets = Mutex<[UInt8]>([])
 
         func record(_ bytes: borrowing Span<Byte>) {
