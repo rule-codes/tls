@@ -12,10 +12,10 @@
         @Suite(.timeLimit(.minutes(2))) struct Recorder {
             struct Entry: Sendable {
                 let name: Swift.String
-                let server: TLS.Fixture.OpenSSL
+                let server: TLS.Fixture.Server
                 let client: @Sendable () throws -> TLS.Client
                 var reference: IETF.RFC.`9525`.Reference? = nil
-                var exchange = TLS.Fixture.OpenSSL.Exchange.echo
+                var exchange = TLS.Fixture.Server.Exchange.echo
                 var prelude = false
             }
         }
@@ -25,21 +25,21 @@
         typealias Fixture = TLS.Fixture
 
         static var entries: [Entry] {
-            let ecdsa = Fixture.OpenSSL(chain: [Fixture.leaf, Fixture.intermediate], key: Fixture.leafKey)
+            let ecdsa = Fixture.Server(chain: [Fixture.leaf, Fixture.intermediate], key: Fixture.leafKey)
             var p256 = ecdsa
             p256.groups = "P-256"
-            let p384 = Fixture.OpenSSL(chain: [Fixture.p384Leaf, Fixture.p384Intermediate], key: Fixture.p384LeafKey)
-            let sha512 = Fixture.OpenSSL(chain: [Fixture.sha512Leaf], key: Fixture.sha512LeafKey)
+            let p384 = Fixture.Server(chain: [Fixture.p384Leaf, Fixture.p384Intermediate], key: Fixture.p384LeafKey)
+            let sha512 = Fixture.Server(chain: [Fixture.sha512Leaf], key: Fixture.sha512LeafKey)
             var p384Flipped = p384
             p384Flipped.flipped = true
             var sha512Flipped = sha512
             sha512Flipped.flipped = true
             var legacy = ecdsa
             legacy.version = "-tls1_2"
-            var legacyRSA = Fixture.OpenSSL(chain: [Fixture.rsaLeaf], key: Fixture.rsaLeafKey)
+            var legacyRSA = Fixture.Server(chain: [Fixture.rsaLeaf], key: Fixture.rsaLeafKey)
             legacyRSA.version = "-tls1_2"
             legacyRSA.groups = "P-256"
-            let authentication = Fixture.OpenSSL(
+            let authentication = Fixture.Server(
                 chain: [Fixture.authenticationLeaf],
                 key: Fixture.authenticationLeafKey,
                 clients: .required(root: Fixture.authenticationRoot)
@@ -49,7 +49,7 @@
                 Entry(name: "p256", server: p256, client: { try TLS.Client.Test.client(Fixture.root) }),
                 Entry(
                     name: "rsa",
-                    server: Fixture.OpenSSL(chain: [Fixture.rsaLeaf], key: Fixture.rsaLeafKey),
+                    server: Fixture.Server(chain: [Fixture.rsaLeaf], key: Fixture.rsaLeafKey),
                     client: { try TLS.Client.Test.client(Fixture.rsaRoot) }
                 ),
                 Entry(
@@ -61,7 +61,7 @@
                 ),
                 Entry(
                     name: "requested",
-                    server: Fixture.OpenSSL(
+                    server: Fixture.Server(
                         chain: [Fixture.requestLeaf],
                         key: Fixture.requestLeafKey,
                         protocols: ["postgresql"],
@@ -114,7 +114,7 @@
             return lines.joined(separator: "\n")
         }
 
-        static func source(_ sessions: [(entry: Entry, recording: TLS.Fixture.OpenSSL.Recording)]) -> Swift.String {
+        static func source(_ sessions: [(entry: Entry, recording: TLS.Fixture.Server.Recording)]) -> Swift.String {
             var text = """
                 import TLS
 
@@ -161,7 +161,7 @@
 
         @Test(.enabled(if: Environment.read("TLS_RECORD") != nil))
         func `records every session again against openssl s_server`() async throws {
-            var sessions: [(entry: Entry, recording: TLS.Fixture.OpenSSL.Recording)] = []
+            var sessions: [(entry: Entry, recording: TLS.Fixture.Server.Recording)] = []
             for entry in Self.entries {
                 let reference = try entry.reference ?? .dns(IETF.RFC.`1123`.Domain("server.test"))
                 let recording = try await entry.server.run(entry.client(), to: reference, exchange: entry.exchange)
