@@ -13,7 +13,7 @@
     import TLS
 
     extension TLS.Fixture {
-        struct OpenSSL: Sendable {
+        struct Server: Sendable {
             var chain: [Swift.String]
             var key: Swift.String
             var groups = "X25519"
@@ -26,7 +26,7 @@
         }
     }
 
-    extension TLS.Fixture.OpenSSL {
+    extension TLS.Fixture.Server {
         enum Clients: Sendable {
             case none
             case requested(root: Swift.String)
@@ -53,7 +53,7 @@
         }
     }
 
-    extension TLS.Fixture.OpenSSL {
+    extension TLS.Fixture.Server {
         static func check() throws {
             let output: Process.Output
             do throws(Process.Error) {

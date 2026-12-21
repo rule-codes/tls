@@ -23,11 +23,11 @@
             return messages
         }
 
-        static func server(_ certificate: Swift.String) -> TLS.Fixture.OpenSSL {
+        static func server(_ certificate: Swift.String) -> TLS.Fixture.Server {
             var server =
                 certificate == "rsa"
-                ? TLS.Fixture.OpenSSL(chain: [TLS.Fixture.rsaLeaf], key: TLS.Fixture.rsaLeafKey)
-                : TLS.Fixture.OpenSSL(chain: [TLS.Fixture.leaf, TLS.Fixture.intermediate], key: TLS.Fixture.leafKey)
+                ? TLS.Fixture.Server(chain: [TLS.Fixture.rsaLeaf], key: TLS.Fixture.rsaLeafKey)
+                : TLS.Fixture.Server(chain: [TLS.Fixture.leaf, TLS.Fixture.intermediate], key: TLS.Fixture.leafKey)
             server.version = "-tls1_2"
             return server
         }

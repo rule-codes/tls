@@ -6,10 +6,10 @@
     import Testing
 
     extension TLS.Client.Test {
-        @Suite(.timeLimit(.minutes(1))) struct OpenSSL {}
+        @Suite(.timeLimit(.minutes(1))) struct Server {}
     }
 
-    extension TLS.Client.Test.OpenSSL {
+    extension TLS.Client.Test.Server {
         static func group(_ server: [UInt8]) throws -> IETF.RFC.`8446`.Extension.NamedGroup {
             let length = Int(server[3]) << 8 | Int(server[4])
             let hello = try IETF.RFC.`8446`.Handshake.ServerHello(binary: server[9..<(5 + length)].map { Byte($0) })
@@ -22,7 +22,7 @@
             _ groups: Swift.String,
             _ group: IETF.RFC.`8446`.Extension.NamedGroup
         ) async throws {
-            var server = TLS.Fixture.OpenSSL(chain: [TLS.Fixture.leaf, TLS.Fixture.intermediate], key: TLS.Fixture.leafKey)
+            var server = TLS.Fixture.Server(chain: [TLS.Fixture.leaf, TLS.Fixture.intermediate], key: TLS.Fixture.leafKey)
             server.groups = groups
             let client = TLS.Client(
                 verification: .trusted(TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])),
