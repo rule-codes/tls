@@ -33,6 +33,7 @@ extension TLS.Client.Test {
         client: TLS.Client,
         reference: IETF.RFC.`9525`.Reference? = nil
     ) async throws -> (protocol: IETF.RFC.`7301`.ProtocolIdentifier?, reply: [UInt8], sent: [UInt8]) {
+        let reference = try reference ?? .dns(IETF.RFC.`1123`.Domain("server.test"))
         var ends = Stream.Memory.pair(capacity: 65_536)
         var server = ends.second
         async let served = TLS.Fixture.serve(session, on: &server)
@@ -41,8 +42,8 @@ extension TLS.Client.Test {
             #expect(try await ends.first.reader.octets(atMost: 1) == [UInt8(ascii: "S")])
         }
         let connection: TLS.Connection<Stream.Memory.Reader, Stream.Memory.Writer>
-        do {
-            connection = try await client.connect(ends.first, to: reference ?? .dns(IETF.RFC.`1123`.Domain("server.test")))
+        do throws(TLS.Failure<Stream.Memory.Failure>) {
+            connection = try await client.connect(ends.first, to: reference)
         } catch {
             _ = await served
             throw error

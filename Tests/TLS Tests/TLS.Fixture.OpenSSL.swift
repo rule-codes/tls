@@ -56,7 +56,7 @@
     extension TLS.Fixture.OpenSSL {
         static func check() throws {
             let output: Process.Output
-            do {
+            do throws(Process.Error) {
                 output = try Process.Spawn.run(.init(executable: "openssl", arguments: ["version"], stdout: .pipe, stderr: .pipe))
             } catch {
                 throw Unavailable(description: "openssl could not be run: \(error)")
