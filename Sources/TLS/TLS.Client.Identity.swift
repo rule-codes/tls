@@ -37,7 +37,7 @@ extension TLS.Client.Identity {
         chain: Chain,
         key: Key
     ) throws(Error) where Chain.Element == UInt8, Key.Element == UInt8 {
-        let certificates = try Self.messages(chain).filter { $0.label == .certificate }.map(\.contents)
+        let certificates = Array(try Self.messages(chain).lazy.filter { $0.label == .certificate }.map(\.contents))
         let curve = try Self.curve(of: Self.leaf(certificates).algorithm)
         try self.init(certificates: certificates, key: try Self.key(Self.messages(key), curve: curve))
     }

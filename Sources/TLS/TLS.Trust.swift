@@ -24,17 +24,23 @@ extension TLS.Trust {
 extension TLS.Trust {
     public init<Bytes: Swift.Collection>(pem bytes: Bytes) throws(IETF.RFC.`7468`.Error)
     where Bytes.Element == UInt8 {
-        let messages = try [IETF.RFC.`7468`.Message](ascii: bytes.map { Byte($0) })
-        var certificates: [IETF.RFC.`5280`.Certificate] = []
-        certificates.reserveCapacity(messages.count)
+        self.init(anchors: try Self.anchors(pem: bytes.map { Byte($0) }))
+    }
+
+    static func anchors<Bytes: Swift.Collection>(
+        pem bytes: Bytes
+    ) throws(IETF.RFC.`7468`.Error) -> [IETF.RFC.`5280`.TrustAnchor] where Bytes.Element == Byte {
+        let messages = try [IETF.RFC.`7468`.Message](ascii: bytes)
+        var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
+        anchors.reserveCapacity(messages.count)
         for message in messages where message.label == .certificate {
             do throws(ISO.`8824`.Error) {
-                certificates.append(try IETF.RFC.`5280`.Certificate(derEncoded: message.contents))
+                anchors.append(IETF.RFC.`5280`.TrustAnchor(try IETF.RFC.`5280`.Certificate(derEncoded: message.contents)))
             } catch {
                 continue
             }
         }
-        self.init(certificates: certificates)
+        return anchors
     }
 }
 
@@ -46,28 +52,30 @@ extension TLS.Trust {
     ) throws(IETF.RFC.`7468`.Error) -> TLS.Trust? {
         var base: [IETF.RFC.`5280`.TrustAnchor]?
         for bundle in store.bundles {
-            let bytes: [UInt8]
+            let bytes: [Byte]
             do throws(Failure) {
                 bytes = try contents(of: bundle)
             } catch {
                 continue
             }
-            base = try TLS.Trust(pem: bytes).anchors
+            base = try Self.anchors(pem: bytes)
             break
         }
         let added = store.added.flatMap { anchors(in: $0) }
         guard base != nil || !added.isEmpty else { return nil }
-        let blocked = Set(store.blocked.flatMap { anchors(in: $0) })
-        var seen = Set<IETF.RFC.`5280`.TrustAnchor>()
+        let blocked = store.blocked.flatMap { anchors(in: $0) }
         var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
-        for anchor in (base ?? []) + added {
-            guard !blocked.contains(anchor), seen.insert(anchor).inserted else { continue }
+        anchors.reserveCapacity((base?.count ?? 0) + added.count)
+        for anchor in base ?? [] where !blocked.contains(anchor) && !anchors.contains(anchor) {
+            anchors.append(anchor)
+        }
+        for anchor in added where !blocked.contains(anchor) && !anchors.contains(anchor) {
             anchors.append(anchor)
         }
         return TLS.Trust(anchors: anchors)
     }
 
-    static func contents(of location: Swift.String) throws(Failure) -> [UInt8] {
+    static func contents(of location: Swift.String) throws(Failure) -> [Byte] {
         let path: File.Path
         do throws(File.Path.Error) {
             path = try File.Path(location)
@@ -77,7 +85,7 @@ extension TLS.Trust {
         return try contents(at: path)
     }
 
-    static func contents(at path: File.Path) throws(Failure) -> [UInt8] {
+    static func contents(at path: File.Path) throws(Failure) -> [Byte] {
         let bytes: [Byte]?
         do throws(File.System.Read.Full.Error) {
             bytes = try File(path).read.existing()
@@ -85,7 +93,7 @@ extension TLS.Trust {
             throw .unreadable
         }
         guard let bytes else { throw .unreadable }
-        return bytes.map { $0.underlying }
+        return bytes
     }
 
     static func anchors(in directory: Swift.String) -> [IETF.RFC.`5280`.TrustAnchor] {
@@ -97,13 +105,13 @@ extension TLS.Trust {
         }
         var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
         for entry in entries where entry.type == .file {
-            let bytes: [UInt8]
+            let bytes: [Byte]
             do throws(Failure) {
                 bytes = try contents(at: try location(of: entry))
             } catch {
                 continue
             }
-            anchors.append(contentsOf: blocks(in: bytes))
+            anchors.append(contentsOf: blocks(in: bytes.map(\.underlying)))
         }
         return anchors
     }

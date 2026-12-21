@@ -1,0 +1,117 @@
+#if (os(macOS) || os(Linux)) && !DEBUG
+    import TLS
+
+    enum Fixture {
+        static let root = """
+            -----BEGIN CERTIFICATE-----
+            MIIBdzCCARygAwIBAgIUR2n3WAZn4m705uYWuOcWdd0rWyAwCgYIKoZIzj0EAwIw
+            GDEWMBQGA1UEAwwNVExTIFRlc3QgUm9vdDAgFw0yNjEyMTcwMzE0MzZaGA8yMTI2
+            MTEyMzAzMTQzNlowGDEWMBQGA1UEAwwNVExTIFRlc3QgUm9vdDBZMBMGByqGSM49
+            AgEGCCqGSM49AwEHA0IABKPPdou2y9EnQLkLPpMzhv6GxqFrdR5cbyQLXJaKpU0O
+            acy616Rj9MIm1+pIVJfz7g1sKaKdLQFEhoSk00EvyyijQjBAMA8GA1UdEwEB/wQF
+            MAMBAf8wDgYDVR0PAQH/BAQDAgEGMB0GA1UdDgQWBBQ4PfYF4U/5wKhssSe6YCSm
+            mpQqYzAKBggqhkjOPQQDAgNJADBGAiEA40zmF6OPC3TBa5ru7afsURv5cOZv6Shk
+            IXTG/rX1SY0CIQDE0RZOdA7t67/QBxax5SPhgqCiGlnAV+mdT5noHBxKtQ==
+            -----END CERTIFICATE-----
+            """
+
+        static let intermediate = """
+            -----BEGIN CERTIFICATE-----
+            MIIBoDCCAUWgAwIBAgIRAKNA+JkSYLQ6ag5bdG9eQCYwCgYIKoZIzj0EAwIwGDEW
+            MBQGA1UEAwwNVExTIFRlc3QgUm9vdDAgFw0yNjEyMTcwMzE0MzZaGA8yMTI2MTEy
+            MzAzMTQzNlowIDEeMBwGA1UEAwwVVExTIFRlc3QgSW50ZXJtZWRpYXRlMFkwEwYH
+            KoZIzj0CAQYIKoZIzj0DAQcDQgAEvCHsKMDpk9HrO7CGLXmJpVB18lR60Q6eHECB
+            zDp634SNreW7VvnaBmKBmX2lHwcWYLFWe8pO2SHgZcOvZRD1uaNmMGQwEgYDVR0T
+            AQH/BAgwBgEB/wIBADAOBgNVHQ8BAf8EBAMCAQYwHQYDVR0OBBYEFCn4vu0Rr/hj
+            9PYCOoyaOeaSiJLEMB8GA1UdIwQYMBaAFDg99gXhT/nAqGyxJ7pgJKaalCpjMAoG
+            CCqGSM49BAMCA0kAMEYCIQDnGIsUVhudPAMRhV/gl2ipfHEfkpHgFVk2aZ/QBKPs
+            BQIhAKzuq631WilBfXnh1j5JM/luoGs6wvLeK70DbSBEcFge
+            -----END CERTIFICATE-----
+            """
+
+        static let leaf = """
+            -----BEGIN CERTIFICATE-----
+            MIIBxTCCAWugAwIBAgIQVsAgGegIu0NJh3CcbbIhcTAKBggqhkjOPQQDAjAgMR4w
+            HAYDVQQDDBVUTFMgVGVzdCBJbnRlcm1lZGlhdGUwIBcNMjYxMjE3MDMxNDM2WhgP
+            MjEyNjExMjMwMzE0MzZaMBYxFDASBgNVBAMMC3NlcnZlci50ZXN0MFkwEwYHKoZI
+            zj0CAQYIKoZIzj0DAQcDQgAEp5A0I/TXPObwVuV4ugyTSmu2FQD+kDroc1TvqDuL
+            PB+sFRJCZ0uLX3pkPkju4tj0Y300jJ9DjJUSrHvHWg2ePaOBjjCBizAMBgNVHRMB
+            Af8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcDATAdBgNV
+            HQ4EFgQU7Hnoa/qu1dyoaJWUNxabfmbFRPowHwYDVR0jBBgwFoAUKfi+7RGv+GP0
+            9gI6jJo55pKIksQwFgYDVR0RBA8wDYILc2VydmVyLnRlc3QwCgYIKoZIzj0EAwID
+            SAAwRQIhAL2kv+yOYBXAK4jL7zHyrkNnuOvsJlCnQNuDn14bLdE2AiAFl/PgRlJD
+            K3sumCbHM32qk6/yDB+c7DRrAXFHvRwM6Q==
+            -----END CERTIFICATE-----
+            """
+
+        static let clientCertificate = """
+            -----BEGIN CERTIFICATE-----
+            MIIBtDCCAVmgAwIBAgIQBdtOG47nwAwooSC0mszvzDAKBggqhkjOPQQDAjAkMSIw
+            IAYDVQQDDBlUTFMgVGVzdCBDbGllbnQgQXV0aCBSb290MCAXDTI2MTIxNzAzMTQz
+            N1oYDzIxMjYxMTIzMDMxNDM3WjAaMRgwFgYDVQQDDA9UTFMgVGVzdCBDbGllbnQw
+            WTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASS6KDd2xQg1RsomwLrt38RA+YUca3n
+            PSEs5nv/4cczpg0T5P9t9bxr2PVaCBBqCcVhHKCi+TkkOcA8cy55bwiLo3UwczAM
+            BgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDATBgNVHSUEDDAKBggrBgEFBQcD
+            AjAdBgNVHQ4EFgQU+ARbH9RFtrmcHmB6gXwUivmbp48wHwYDVR0jBBgwFoAU1wDX
+            U6WL0MOaBfiqfOgvT5LOAy8wCgYIKoZIzj0EAwIDSQAwRgIhAK7u1EMLVZ/6x3QV
+            of/SjhF9tm485TfIlMAOpb83bi7hAiEAgL1xANiYbfeXmt2ITcZtSSNbucYjxB6p
+            id7CJWoa8rI=
+            -----END CERTIFICATE-----
+            """
+
+        static let clientKey = """
+            -----BEGIN PRIVATE KEY-----
+            MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgFxSPCn5GcxpWbgbo
+            CGSEeiHYNFN1W4f6ORoooreNR7OhRANCAASS6KDd2xQg1RsomwLrt38RA+YUca3n
+            PSEs5nv/4cczpg0T5P9t9bxr2PVaCBBqCcVhHKCi+TkkOcA8cy55bwiL
+            -----END PRIVATE KEY-----
+            """
+
+        static let server: [Byte] = octets(
+            """
+            160303005a02000056030339680ce30a4d7127aa19d3ae67e34116ef5eb0e8d1e0ea8776a6956c119ac8130013010000
+            2e002b0002030400330024001d0020304d912b154f984ac039f37425f68e6038ef3e96bb81e450e36d90274b7bb62614
+            03030001011703030026c6f92fb9dabef78be6974b7ff4941f717245b3e0e905c8cbd0b372eaa5becb874662ad4fffd7
+            170303039007713a3972a3bec063927c25ce440fdb9227906edee0032b5190e2cdcd4fcfaf02e8349f5f7ea913313638
+            a6d915c936326955ae379e3317037e5b878613a57488c86be7380e56cc77245844f8f2b4cecd1ad66426043c4d2e4ef2
+            b7d89099ca8264fc1a8f4d4de8fac193bdd58f698a011a7a6b82d7bd7f43be39c07a5fdbbb7b8c90c439d54bb0a7a586
+            8f725d4ad291727550fe6a6ff93bb85949c6f9d0e0b389e1c80505d997c407c2659a268ede54be8141f3a2ad08f055b3
+            561993d30aa9adec196e9bb496e8b87fd923fb539cd418a5ea58cb8b43b12600bbf4a565615ce0cc0fc19d07962d23b5
+            77fbeb944235a126a7d13c835a533acde9bad7d09b846ea4a50d7ab8f734b711a5f5e976fda0fd09eb7e31a47ae3a791
+            2c773e7481013064927d245f15aad33fab04f73b9c5f72d0de70834337b53c72bc7b30c010c2f3d3f96c00542301723a
+            effe730beb43ecf061ab3fbe191529c3404ccb2deb1f49ef71d15ddc0e19f1dccf454b4d4bf660cfe5a8d04477330ddb
+            c11ee994c663518ec27e4e5eee39d0992b35a465380074fcf687f40819482669824cfe4196d39ae3e1c3c43b8721b58c
+            613f8016a1ce249ad958686e69150379b9b018c5df36145d0c800818f1ce7b74c34902156ee79e7a25bd111b65b1a3c6
+            82458c2548b5c0625f1e59853241f09a85cd0d96ccb288d09aaeee2a2b13894899bf7e8f691e5ed289071bae097dc4a2
+            15e7ff5f6940522fe020b50f681f987ce35fb7a6892cb99b281ec491e51900715b7c859017c34b646adc8fa61ede3bb6
+            63d928f812d402dfb7eb9e065affea80b96746d8e737e48608d3786f1583d71784c99da90a1677020f3a9f4049e99439
+            338dc28800e184f7f972b5e1909587081f3263c8b69512d87a063cc9453ef583c772e3a678b2be2c172677882a3814ff
+            a0d00b235854054bdaa7a018300018d8b233d3fec05b556df556e89ce8f9b318fba783bbcc107b03d9de9899e4844537
+            28871b9f1c33da87dc234e20d849ff7a5800f685969b333aab36cb588b00944e195de01f54622cc8d3d7307687364c23
+            39b306dca7c86c3fd631d4bd3908ca54b3a7f603169539c807d19e8f9a8f7b8f0d3ba98478b067b2f08f3ab1e35c6fc5
+            1a5a9085a5b82b6596587d63c8cad7f22591bf64ea92c7096105a6ed04093cca10b2710aa81d51da252b837fedc7d2a0
+            f12533205077881134e9cc89b67da92e140686614a1c6c7b05ff41ecd9d09cccda15d25765a357d667f69070fd9e9313
+            2d3bce2ed81703030060d52c28586972808ed8ad0d3cb58a3ae26f8593b8aeb338d9d1201bb55de6a9c5e64468f58f16
+            7e6d5e066fd32745a6dc02df7b562db088a0f171112b5b9083baf23fe21391099cbd46c67d47cd84e0e06b611118f28a
+            9a8c44ae80e0195b49ad1703030035cb78fb9fa7edd8be59292c8d6891d48617cf9c746c13af0a2dcfe7a981ea714d7a
+            ae482b742a339e6e2da052c7eae373968400d1a917030300fa096d50f99ed288883960e31d59e8afb24d6b705bef4ce1
+            6ccc0f73216f11f2690561647162726b8d402dc690f94435a7fffc87092a77f9133e74bfd642d6cfbacbb8d128e3b6fe
+            7cad688ff12ee47daea29454f26b08f9c395eeeb1562c4beedec5fdea54d6a3d9dceb8369961427820d14d11157c9953
+            67158158861b5dfc55827d0eb5faf0d02e82ad79a409493903fd36861960ee75acadf4674472eeaf372df4415c6ec92f
+            ab56b84d9e9d22b4d3291601d85769eaae75b0a9d5e06b61ff378a4b82527866ac0593beb98d746674a94bdcee1be0fd
+            062c2fddfb8c491c33e7a39ee4b60dde702c7a4f56eec02f4ede72b462c59896b1997817030300fa3dc3096ec7f69b17
+            310b66f43599c5ecaf92ed14041cc3f2762a6eeb6007a3438011729b27698ce0cde2f1e97456511d1544310c8a88b1a7
+            d9d38d90a59dc4469132b4ad7078314bffdab9c798a630964ad99120062468e0bb06640f8dbbc15076c7162b92b3514a
+            66047c09108cff51baf500995b2f5d1e6926483e7bf88d0aac729a882e32c81822862ae03bfd21e737211a02355f66a7
+            52cd522c27e46faa7acf8ca5f7c142f62ffe715ad8f97a0119143420b12fa24f0e8cc749dd3eb7c5c2c3d7780e8e125b
+            e85b2de6f86f20933f18196c5faa91b022ec01f89092bb0290ff7976be73880afe071c0b326ae27dcfc86513f87988b8
+            6a7d1703030017a2dc067dfb679ac3d7123ede75a7ca5cb5d770fd40af26
+            """
+        )
+
+        static func octets(_ hex: Swift.String) -> [Byte] {
+            let digits = hex.utf8.compactMap { UInt8(Swift.String(UnicodeScalar($0)), radix: 16) }
+            return digits.indices.dropLast().filter { $0.isMultiple(of: 2) }.map { Byte(digits[$0] << 4 | digits[$0 + 1]) }
+        }
+    }
+#endif
