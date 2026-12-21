@@ -96,7 +96,7 @@ extension TLS.Trust {
         return bytes
     }
 
-    static func anchors(in directory: Swift.String) -> [IETF.RFC.`5280`.TrustAnchor] {
+    static func anchors(in directory: File.Directory) -> [IETF.RFC.`5280`.TrustAnchor] {
         let entries: [File.Directory.Entry]
         do throws(Failure) {
             entries = try listing(of: directory)
@@ -116,15 +116,9 @@ extension TLS.Trust {
         return anchors
     }
 
-    static func listing(of directory: Swift.String) throws(Failure) -> [File.Directory.Entry] {
-        let path: File.Path
-        do throws(File.Path.Error) {
-            path = try File.Path(directory)
-        } catch {
-            throw .unreadable
-        }
+    static func listing(of directory: File.Directory) throws(Failure) -> [File.Directory.Entry] {
         do throws(File.Directory.Contents.Error) {
-            return try File.Directory.Contents.list(at: File.Directory(path))
+            return try File.Directory.Contents.list(at: directory)
         } catch {
             throw .unreadable
         }

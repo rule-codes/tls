@@ -1,10 +1,12 @@
+public import File_System
+
 extension TLS.Trust {
     public struct Store: Sendable, Hashable {
         public let bundles: [Swift.String]
-        public let added: [Swift.String]
-        public let blocked: [Swift.String]
+        public let added: [File.Directory]
+        public let blocked: [File.Directory]
 
-        public init(bundles: [Swift.String], added: [Swift.String] = [], blocked: [Swift.String] = []) {
+        public init(bundles: [Swift.String], added: [File.Directory] = [], blocked: [File.Directory] = []) {
             self.bundles = bundles
             self.added = added
             self.blocked = blocked
@@ -23,14 +25,14 @@ extension TLS.Trust.Store {
             "/etc/ssl/cert.pem",
         ],
         added: [
-            "/usr/local/share/ca-certificates",
-            "/etc/pki/ca-trust/source/anchors",
+            File.Directory("/usr/local/share/ca-certificates"),
+            File.Directory("/etc/pki/ca-trust/source/anchors"),
         ],
         blocked: [
-            "/etc/pki/ca-trust/source/blocklist",
-            "/usr/share/pki/ca-trust-source/blocklist",
-            "/etc/pki/ca-trust/source/blacklist",
-            "/usr/share/pki/ca-trust-source/blacklist",
+            File.Directory("/etc/pki/ca-trust/source/blocklist"),
+            File.Directory("/usr/share/pki/ca-trust-source/blocklist"),
+            File.Directory("/etc/pki/ca-trust/source/blacklist"),
+            File.Directory("/usr/share/pki/ca-trust-source/blacklist"),
         ]
     )
 }

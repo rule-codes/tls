@@ -134,8 +134,8 @@ extension TLS.Trust.Test.Unit {
             try ("# distrusted\n" + TLS.Fixture.intermediate).write(toFile: "\(directory)/blocked/bad.p11-kit", atomically: true, encoding: .utf8)
             let store = TLS.Trust.Store(
                 bundles: ["\(directory)/missing.crt", "\(directory)/bundle.crt"],
-                added: ["\(directory)/added"],
-                blocked: ["\(directory)/blocked"]
+                added: [File.Directory("\(directory)/added")],
+                blocked: [File.Directory("\(directory)/blocked")]
             )
             let trust = try #require(try TLS.Trust.platform(store: store))
             let root = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root))
