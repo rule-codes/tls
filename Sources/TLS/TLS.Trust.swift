@@ -168,7 +168,7 @@ extension TLS.Trust {
         try Self.identify(leaf, as: reference)
         var path = [leaf]
         var current = leaf
-        var failure: Error = .unknownIssuer
+        var failure: TLS.Trust.Error = .unknownIssuer
         while path.count <= Self.depth {
             for anchor in anchors where anchor.name == current.tbsCertificate.issuer {
                 do throws(IETF.RFC.`5280`.Path.Error) {
