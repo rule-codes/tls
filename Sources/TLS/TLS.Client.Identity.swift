@@ -11,9 +11,9 @@ extension TLS.Client {
     public struct Identity: Sendable {
         public let certificates: [[UInt8]]
 
-        public let key: NIST.FIPS.`186`.`5`.ECDSA.P256.PrivateKey
+        public let key: NIST.FIPS.`1865`.ECDSA.P256.PrivateKey
 
-        public init(certificates: [[UInt8]], key: NIST.FIPS.`186`.`5`.ECDSA.P256.PrivateKey) throws(Error) {
+        public init(certificates: [[UInt8]], key: NIST.FIPS.`1865`.ECDSA.P256.PrivateKey) throws(Error) {
             let info = try Self.leaf(certificates)
             let curve = try Self.curve(of: info.algorithm)
             guard curve == .secp256r1 else { throw .unsupported(.curve(curve)) }
@@ -93,7 +93,7 @@ extension TLS.Client.Identity {
     static func key(
         _ messages: [IETF.RFC.`7468`.Message],
         curve leaf: IETF.RFC.`5480`.Curve
-    ) throws(Error) -> NIST.FIPS.`186`.`5`.ECDSA.P256.PrivateKey {
+    ) throws(Error) -> NIST.FIPS.`1865`.ECDSA.P256.PrivateKey {
         for message in messages {
             if message.label == rsaPrivateKey { throw .unsupported(.rsa) }
             let key: IETF.RFC.`5915`.ECPrivateKey
@@ -110,8 +110,8 @@ extension TLS.Client.Identity {
             }
             guard curve == .secp256r1 else { throw .unsupported(.curve(curve)) }
             let octets = Array(repeating: 0, count: max(0, 32 - key.privateKey.count)) + key.privateKey
-            do throws(NIST.FIPS.`186`.`5`.ECDSA.P256.Error) {
-                return try NIST.FIPS.`186`.`5`.ECDSA.P256.PrivateKey(rawRepresentation: octets)
+            do throws(NIST.FIPS.`1865`.ECDSA.P256.Error) {
+                return try NIST.FIPS.`1865`.ECDSA.P256.PrivateKey(rawRepresentation: octets)
             } catch {
                 throw .key(error)
             }

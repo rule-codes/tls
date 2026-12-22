@@ -137,18 +137,18 @@ extension TLS.Signature {
         }
         switch ec.curve {
         case .secp256r1:
-            do throws(NIST.FIPS.`186`.`5`.ECDSA.P256.Error) {
-                let p256 = try NIST.FIPS.`186`.`5`.ECDSA.P256.PublicKey(x: x, y: y)
-                let signature = try NIST.FIPS.`186`.`5`.ECDSA.P256.Signature(r: value.r, s: value.s)
+            do throws(NIST.FIPS.`1865`.ECDSA.P256.Error) {
+                let p256 = try NIST.FIPS.`1865`.ECDSA.P256.PublicKey(x: x, y: y)
+                let signature = try NIST.FIPS.`1865`.ECDSA.P256.Signature(r: value.r, s: value.s)
                 return p256.isValidSignature(signature, digest: digest)
             } catch {
                 throw .invalid
             }
 
         case .secp384r1:
-            do throws(NIST.FIPS.`186`.`5`.ECDSA.P384.Error) {
-                let p384 = try NIST.FIPS.`186`.`5`.ECDSA.P384.PublicKey(x: x, y: y)
-                let signature = try NIST.FIPS.`186`.`5`.ECDSA.P384.Signature(r: value.r, s: value.s)
+            do throws(NIST.FIPS.`1865`.ECDSA.P384.Error) {
+                let p384 = try NIST.FIPS.`1865`.ECDSA.P384.PublicKey(x: x, y: y)
+                let signature = try NIST.FIPS.`1865`.ECDSA.P384.Signature(r: value.r, s: value.s)
                 return p384.isValidSignature(signature, digest: digest)
             } catch {
                 throw .invalid
@@ -202,7 +202,7 @@ extension TLS.Signature {
 
     static func sign(
         _ content: [UInt8],
-        key: NIST.FIPS.`186`.`5`.ECDSA.P256.PrivateKey
+        key: NIST.FIPS.`1865`.ECDSA.P256.PrivateKey
     ) throws(ISO.`8824`.Error) -> [UInt8] {
         let signature = key.signature(for: content)
         var serializer = ISO.`8825`.DER.Serializer()
