@@ -64,6 +64,15 @@
         }
 
         @Test
+        func `A TLS 1.2 server that asks for a client certificate completes the handshake without one`() async throws {
+            var server = Self.server("ecdsa")
+            server.clients = .requested(root: TLS.Fixture.authenticationRoot)
+            let recording = try await server.run(try Self.client("ecdsa"))
+            #expect(recording.reply == Array("olleh\n".utf8))
+            #expect(try Self.messages(recording.server).contains { $0.type == .certificateRequest })
+        }
+
+        @Test
         func `A server without the extended secret is refused`() async throws {
             var server = Self.server("ecdsa")
             server.extendedMasterSecret = false

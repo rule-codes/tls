@@ -38,6 +38,16 @@ extension TLS.Trust.Test.Unit {
     }
 
     @Test
+    func `A chain signed with ecdsa-with-SHA512 validates`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.ecdsaSHA512Root)])
+        try trust.validate(
+            [try TLS.Fixture.certificate(TLS.Fixture.ecdsaSHA512Leaf)],
+            for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+            at: TLS.Fixture.time()
+        )
+    }
+
+    @Test
     func `The platform trust store holds anchors where the platform has one`() throws {
         guard let trust = try TLS.Trust.platform() else { return }
         #expect(!trust.anchors.isEmpty)
@@ -143,6 +153,33 @@ extension TLS.Trust.Test.Unit {
             let blocked = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.intermediate))
             #expect(trust.anchors == [root, added])
             #expect(!trust.anchors.contains(blocked))
+        }
+    }
+#endif
+
+#if os(Linux)
+    import File_System
+
+    extension TLS.Trust.Test.Unit {
+        @Test(.timeLimit(.minutes(1)))
+        func `A store without a bundle takes its added anchors less the blocked ones`() throws {
+            let root = URL.temporaryDirectory.appendingPathComponent("tls-store-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: root) }
+            let added = root.appendingPathComponent("added")
+            let blocked = root.appendingPathComponent("blocked")
+            for directory in [added, blocked] {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            }
+            try TLS.Fixture.root.write(to: added.appendingPathComponent("root.pem"), atomically: true, encoding: .utf8)
+            try TLS.Fixture.intermediate.write(to: added.appendingPathComponent("intermediate.pem"), atomically: true, encoding: .utf8)
+            try TLS.Fixture.intermediate.write(to: blocked.appendingPathComponent("intermediate.pem"), atomically: true, encoding: .utf8)
+            let store = TLS.Trust.Store(
+                bundles: [],
+                added: [File.Directory(try File.Path(added.path))],
+                blocked: [File.Directory(try File.Path(blocked.path))]
+            )
+            let trust = try #require(try TLS.Trust.platform(store: store))
+            #expect(trust.anchors == [IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root))])
         }
     }
 #endif

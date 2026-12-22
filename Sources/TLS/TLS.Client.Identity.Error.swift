@@ -3,7 +3,7 @@ public import ISO_8824
 public import NIST_FIPS_186_5
 
 extension TLS.Client.Identity {
-    public enum Error: Swift.Error, Sendable {
+    public enum Error: Swift.Error {
         case pem(IETF.RFC.`7468`.Error)
         case malformed(ISO.`8824`.Error)
         case certificate
@@ -13,3 +13,6 @@ extension TLS.Client.Identity {
         case mismatch
     }
 }
+
+extension TLS.Client.Identity.Error: Swift.Equatable {}
+extension TLS.Client.Identity.Error: Swift.Hashable {}

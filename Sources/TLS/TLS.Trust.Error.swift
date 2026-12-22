@@ -2,7 +2,7 @@ public import IETF_RFC_5280
 public import ISO_8824
 
 extension TLS.Trust {
-    public enum Error: Swift.Error, Sendable, Hashable {
+    public enum Error: Swift.Error, Hashable {
         case empty
         case malformed(ISO.`8824`.Error)
         case unknownIssuer

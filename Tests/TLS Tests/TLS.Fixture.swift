@@ -275,6 +275,41 @@ extension TLS.Fixture {
         -----END CERTIFICATE-----
         """
 
+    static let ecdsaSHA512Root = """
+        -----BEGIN CERTIFICATE-----
+        MIIBkjCCATmgAwIBAgIUbuhvSMKz8LmLV7JIEqPeob0bmlowCgYIKoZIzj0EAwQw
+        FzEVMBMGA1UEAwwMU0hBLTUxMiBSb290MB4XDTI2MTIyMjE5MTYwOFoXDTM2MTIx
+        OTE5MTYwOFowFzEVMBMGA1UEAwwMU0hBLTUxMiBSb290MFkwEwYHKoZIzj0CAQYI
+        KoZIzj0DAQcDQgAEBsHRtfPoRVt0DFcDfwIKy+4+SKsFITk5g4jsaaLI9Ua0Xky4
+        RUKqQyJeJDi+rxHm8XPepS44QBwcKw9d3ECYaqNjMGEwHQYDVR0OBBYEFK39vKnt
+        m8sFrTW6Xot7RwWptzNRMB8GA1UdIwQYMBaAFK39vKntm8sFrTW6Xot7RwWptzNR
+        MA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgIEMAoGCCqGSM49BAMEA0cA
+        MEQCIG9BGTDUBhwezs/6IYDawiWeaireOW3slakGleh6jAwdAiA1B+nG1U0EeZ8X
+        a7bixHSLVNsPN+outJe0LMjWpm8NyQ==
+        -----END CERTIFICATE-----
+        """
+
+    static let ecdsaSHA512Leaf = """
+        -----BEGIN CERTIFICATE-----
+        MIIBrTCCAVKgAwIBAgIUIf/Z8M0hEyFui/HAQZEJ3Kvji+IwCgYIKoZIzj0EAwQw
+        FzEVMBMGA1UEAwwMU0hBLTUxMiBSb290MB4XDTI2MTIyMjE5MTYwOFoXDTM2MTIx
+        OTE5MTYwOFowFjEUMBIGA1UEAwwLc2VydmVyLnRlc3QwWTATBgcqhkjOPQIBBggq
+        hkjOPQMBBwNCAARO1bF9XF0ej9FRoewe0B6O3l39/uZwLoB7f4/QYbImD0M9M3nR
+        9dNBjjYn/MhuixhoArGazUII8jgHcDqeWgtao30wezAWBgNVHREEDzANggtzZXJ2
+        ZXIudGVzdDAMBgNVHRMBAf8EAjAAMBMGA1UdJQQMMAoGCCsGAQUFBwMBMB8GA1Ud
+        IwQYMBaAFK39vKntm8sFrTW6Xot7RwWptzNRMB0GA1UdDgQWBBRfDJGY1Xwg9iim
+        vEWBvl4EOIvK3DAKBggqhkjOPQQDBANJADBGAiEAmFr3VYFFRJcbKhS9lQIDtYUD
+        kyf1kyRsUS+JNNqsw74CIQDK4t02vzyd6NL0QG5Qwx3VI+XeZKC8iizRX0fW9508
+        Ow==
+        -----END CERTIFICATE-----
+        """
+
+    static let unnamedCurveKey = """
+        -----BEGIN EC PRIVATE KEY-----
+        MCUCAQEEIBcUjwp+RnMaVm4G6AhkhHoh2DRTdVuH+jkaKKK3jUez
+        -----END EC PRIVATE KEY-----
+        """
+
     static let clientKey = """
         -----BEGIN PRIVATE KEY-----
         MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgFxSPCn5GcxpWbgbo

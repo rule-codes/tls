@@ -103,6 +103,14 @@ extension TLS.Client.Test.Unit {
     }
 }
 
+extension TLS.Client.Test.Unit {
+    @Test
+    func `A client given no clock reads the system time`() {
+        #expect(TLS.Client(verification: .unverified).time() != nil)
+        #expect(TLS.Client(verification: .unverified, random: TLS.Fixture.Counter()).time() != nil)
+    }
+}
+
 extension TLS.Client.Test.`Edge Case` {
     @Test
     func `A server whose certificate reaches no trusted root is accepted without verification`() async throws {

@@ -3,7 +3,7 @@ public import IETF_RFC_8446
 public import Random
 
 extension TLS {
-    public enum Error: Swift.Error, Sendable {
+    public enum Error: Swift.Error {
         case random(Random.Error)
         case cut
         case alert(IETF.RFC.`8446`.Alert.Description)
@@ -38,3 +38,6 @@ extension Either where Right == TLS.Error, Left: Swift.Error {
         do throws(TLS.Error) { return try body() } catch { throw .right(error) }
     }
 }
+
+extension TLS.Error: Swift.Equatable {}
+extension TLS.Error: Swift.Hashable {}

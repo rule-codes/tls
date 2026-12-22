@@ -127,3 +127,6 @@ extension TLS.Client.Identity {
         }
     }
 }
+
+extension TLS.Client.Identity: Swift.Equatable {}
+extension TLS.Client.Identity: Swift.Hashable {}

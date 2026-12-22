@@ -40,6 +40,16 @@ extension TLS.Client.Identity.Test.Unit {
     }
 }
 
+extension TLS.Client.Identity.Test.Unit {
+    @Test
+    func `An EC private key that names no curve takes the curve of the leaf`() throws {
+        _ = try TLS.Client.Identity(
+            chain: Array(TLS.Fixture.clientCertificate.utf8),
+            key: Array(TLS.Fixture.unnamedCurveKey.utf8)
+        )
+    }
+}
+
 extension TLS.Client.Identity.Test.`Edge Case` {
     @Test
     func `A server that requires a client certificate and gets an empty Certificate sends certificate_required, and then gets nothing more`() async throws {

@@ -120,7 +120,7 @@ extension TLS.Reader where Below: ~Copyable {
         guard record.type == .handshake || messages.pending == 0 else { throw .aborted(.unexpectedMessage) }
         switch record.type {
         case .applicationData:
-            rest = record.content[...]
+            rest = ArraySlice(record.content)
 
         case .alert:
             let error = Self.alert(record.content)
