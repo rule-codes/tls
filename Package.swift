@@ -128,7 +128,6 @@ let package = Package(
                 .target(name: "TLS"),
                 .product(name: "Stream", package: "stream"),
                 .product(name: "Stream Test Support", package: "stream"),
-                .product(name: "Either", package: "either"),
                 .product(name: "Byte", package: "byte"),
                 .product(name: "IETF RFC 8446", package: "ietf-rfc-8446"),
                 .product(name: "IETF RFC 5246", package: "ietf-rfc-5246"),
