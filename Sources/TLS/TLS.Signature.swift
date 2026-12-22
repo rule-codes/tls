@@ -115,9 +115,9 @@ extension TLS.Signature {
     static func digest(_ message: [UInt8], hash algorithm: IETF.RFC.`5758`.Signature) -> [UInt8]? {
         let bytes = message.map(Byte.init(_:))
         switch algorithm {
-        case .ecdsaWithSHA256: return NIST.FIPS.`180`.`4`.SHA256.digest(bytes).bytes.map(\.underlying)
-        case .ecdsaWithSHA384: return NIST.FIPS.`180`.`4`.SHA384.digest(bytes).bytes.map(\.underlying)
-        case .ecdsaWithSHA512: return NIST.FIPS.`180`.`4`.SHA512.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA256: return NIST.FIPS.`180-4`.SHA256.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA384: return NIST.FIPS.`180-4`.SHA384.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA512: return NIST.FIPS.`180-4`.SHA512.digest(bytes).bytes.map(\.underlying)
         case .ecdsaWithSHA224, .dsaWithSHA224, .dsaWithSHA256: return nil
         }
     }
