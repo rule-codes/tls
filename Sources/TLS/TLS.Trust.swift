@@ -166,6 +166,7 @@ extension TLS.Trust {
     ) throws(Error) {
         guard let leaf = chain.first else { throw .empty }
         try Self.identify(leaf, as: reference)
+        let issuers = Dictionary(grouping: chain.dropFirst(), by: \.tbsCertificate.subject)
         var path = [leaf]
         var current = leaf
         var failure: TLS.Trust.Error = .unknownIssuer
@@ -180,12 +181,7 @@ extension TLS.Trust {
                     failure = .path(error)
                 }
             }
-            let issuer = current.tbsCertificate.issuer
-            guard
-                let next = chain.dropFirst().first(where: { candidate in
-                    candidate.tbsCertificate.subject == issuer && !path.contains(candidate)
-                })
-            else {
+            guard let next = issuers[current.tbsCertificate.issuer]?.first(where: { !path.contains($0) }) else {
                 throw failure
             }
             path.append(next)
