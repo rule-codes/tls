@@ -4,8 +4,8 @@ internal import IETF_RFC_7301
 internal import IETF_RFC_7748
 internal import IETF_RFC_8446
 internal import IETF_RFC_9525
-internal import ISO_8824
-internal import ISO_8825
+internal import ISO_8824_1
+internal import ISO_8825_1
 internal import Random
 internal import Stream
 

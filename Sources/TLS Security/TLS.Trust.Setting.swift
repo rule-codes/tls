@@ -3,8 +3,8 @@
     internal import Foundation
     public import TLS
     internal import IETF_RFC_5280
-    internal import ISO_8824
-    internal import ISO_8825
+    internal import ISO_8824_1
+    internal import ISO_8825_1
     internal import Security
 
     extension TLS.Trust {
@@ -29,7 +29,7 @@
                 let data = SecCertificateCopyData(certificate)
                 let bytes = unsafe Array(UnsafeBufferPointer(start: CFDataGetBytePtr(data), count: CFDataGetLength(data)))
                 guard seen.insert(bytes).inserted, trusted(certificate, domains: domains) else { continue }
-                do throws(ISO.`8824`.Error) {
+                do throws(ISO.`8824`.`1`.Error) {
                     certificates.append(try IETF.RFC.`5280`.Certificate(derEncoded: bytes))
                 } catch {
                     continue

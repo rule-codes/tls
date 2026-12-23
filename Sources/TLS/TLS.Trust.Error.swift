@@ -1,10 +1,10 @@
 public import IETF_RFC_5280
-public import ISO_8824
+public import ISO_8824_1
 
 extension TLS.Trust {
     public enum Error: Swift.Error, Hashable {
         case empty
-        case malformed(ISO.`8824`.Error)
+        case malformed(ISO.`8824`.`1`.Error)
         case unknownIssuer
         case exhausted
         case path(IETF.RFC.`5280`.Path.Error)

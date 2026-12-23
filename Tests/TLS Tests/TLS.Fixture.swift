@@ -1,7 +1,7 @@
 import IETF_RFC_5280
 import IETF_RFC_7468
-import ISO_8824
-import ISO_8825
+import ISO_8824_1
+import ISO_8825_1
 import Random
 import TLS
 
@@ -70,7 +70,7 @@ extension TLS.Fixture {
 
     static func time(year: Int = 2027) throws -> IETF.RFC.`5280`.Time {
         try IETF.RFC.`5280`.Time(
-            ISO.`8824`.GeneralizedTime(year: year, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0, fractionalSeconds: 0)
+            ISO.`8824`.`1`.GeneralizedTime(year: year, month: 1, day: 1, hours: 0, minutes: 0, seconds: 0, fractionalSeconds: 0)
         )
     }
 }

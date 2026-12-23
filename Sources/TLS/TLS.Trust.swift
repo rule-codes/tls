@@ -4,8 +4,8 @@ internal import IETF_RFC_4158
 public import IETF_RFC_5280
 public import IETF_RFC_7468
 public import IETF_RFC_9525
-internal import ISO_8824
-internal import ISO_8825
+internal import ISO_8824_1
+internal import ISO_8825_1
 
 extension TLS {
     public struct Trust: Sendable, Hashable {
@@ -39,7 +39,7 @@ extension TLS.Trust {
         var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
         anchors.reserveCapacity(messages.count)
         for message in messages where message.label == .certificate {
-            do throws(ISO.`8824`.Error) {
+            do throws(ISO.`8824`.`1`.Error) {
                 anchors.append(IETF.RFC.`5280`.TrustAnchor(try IETF.RFC.`5280`.Certificate(derEncoded: message.contents)))
             } catch {
                 continue
@@ -211,8 +211,8 @@ extension TLS.Trust {
     static func keys(of route: IETF.RFC.`4158`.Route) throws(Error) -> [Key] {
         let infos =
             route.path.certificates.reversed().map(\.tbsCertificate.subjectPublicKeyInfo) + [route.anchor.subjectPublicKeyInfo]
-        do throws(ISO.`8824`.Error) {
-            return try infos.map { info throws(ISO.`8824`.Error) in try Key(info) }
+        do throws(ISO.`8824`.`1`.Error) {
+            return try infos.map { info throws(ISO.`8824`.`1`.Error) in try Key(info) }
         } catch {
             throw .malformed(error)
         }
@@ -224,7 +224,7 @@ extension TLS.Trust {
             throw .identity
         }
         let names: IETF.RFC.`5280`.SubjectAlternativeName
-        do throws(ISO.`8824`.Error) {
+        do throws(ISO.`8824`.`1`.Error) {
             names = try IETF.RFC.`5280`.SubjectAlternativeName(found)
         } catch {
             throw .malformed(error)

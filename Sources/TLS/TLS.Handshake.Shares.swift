@@ -1,18 +1,18 @@
 internal import IETF_RFC_7748
 internal import IETF_RFC_8446
-internal import NIST_FIPS_186_5
+internal import NIST_FIPS_186
 internal import NIST_SP_800_56A
 
 extension TLS.Handshake {
     struct Shares {
         let x25519: [UInt8]
-        let p256: NIST.FIPS.`186-5`.ECDSA.P256.PrivateKey
+        let p256: NIST.FIPS.`186`.ECDSA.P256.PrivateKey
     }
 }
 
 extension TLS.Handshake.Shares {
     typealias X25519 = IETF.RFC.`7748`.X25519
-    typealias P256 = NIST.FIPS.`186-5`.ECDSA.P256
+    typealias P256 = NIST.FIPS.`186`.ECDSA.P256
 
     static let groups: [IETF.RFC.`8446`.Extension.NamedGroup] = [.x25519, .secp256r1]
 
@@ -54,7 +54,7 @@ extension TLS.Handshake {
         let x25519 = try random(Shares.X25519.length)
         while true {
             let scalar = try random(32)
-            do throws(NIST.FIPS.`186-5`.ECDSA.P256.Error) {
+            do throws(NIST.FIPS.`186`.ECDSA.P256.Error) {
                 return Shares(x25519: x25519, p256: try Shares.P256.PrivateKey(rawRepresentation: scalar))
             } catch {
                 continue

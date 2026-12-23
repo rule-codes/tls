@@ -3,22 +3,22 @@ internal import IETF_RFC_5915
 internal import IETF_RFC_5958
 internal import IETF_RFC_7468
 internal import IETF_RFC_8017
-internal import ISO_8824
-internal import ISO_8825
-public import NIST_FIPS_186_5
+internal import ISO_8824_1
+internal import ISO_8825_1
+public import NIST_FIPS_186
 
 extension TLS.Client {
     public struct Identity: Sendable {
         public let certificates: [[UInt8]]
 
-        public let key: NIST.FIPS.`186-5`.ECDSA.P256.PrivateKey
+        public let key: NIST.FIPS.`186`.ECDSA.P256.PrivateKey
 
-        public init(certificates: [[UInt8]], key: NIST.FIPS.`186-5`.ECDSA.P256.PrivateKey) throws(Error) {
+        public init(certificates: [[UInt8]], key: NIST.FIPS.`186`.ECDSA.P256.PrivateKey) throws(Error) {
             let info = try Self.leaf(certificates)
             let curve = try Self.curve(of: info.algorithm)
             guard curve == .secp256r1 else { throw .unsupported(.curve(curve)) }
             let point: IETF.RFC.`5480`.ECPoint
-            do throws(ISO.`8824`.Error) {
+            do throws(ISO.`8824`.`1`.Error) {
                 point = try IETF.RFC.`5480`.PublicKey(info).point
             } catch {
                 throw .malformed(error)
@@ -67,7 +67,7 @@ extension TLS.Client.Identity {
 
     static func leaf(_ certificates: [[UInt8]]) throws(Error) -> IETF.RFC.`5280`.SubjectPublicKeyInfo {
         guard let leaf = certificates.first else { throw .certificate }
-        do throws(ISO.`8824`.Error) {
+        do throws(ISO.`8824`.`1`.Error) {
             return try IETF.RFC.`5280`.Certificate(derEncoded: leaf).tbsCertificate.subjectPublicKeyInfo
         } catch {
             throw .malformed(error)
@@ -83,8 +83,8 @@ extension TLS.Client.Identity {
         guard let parameters = identifier.parameters else {
             throw .malformed(.invalidASN1Object(reason: "An elliptic-curve key names its curve in ECParameters"))
         }
-        do throws(ISO.`8824`.Error) {
-            return try IETF.RFC.`5480`.Curve(ISO.`8824`.ObjectIdentifier(asn1Any: parameters))
+        do throws(ISO.`8824`.`1`.Error) {
+            return try IETF.RFC.`5480`.Curve(ISO.`8824`.`1`.ObjectIdentifier(asn1Any: parameters))
         } catch {
             throw .malformed(error)
         }
@@ -93,7 +93,7 @@ extension TLS.Client.Identity {
     static func key(
         _ messages: [IETF.RFC.`7468`.Message],
         curve leaf: IETF.RFC.`5480`.Curve
-    ) throws(Error) -> NIST.FIPS.`186-5`.ECDSA.P256.PrivateKey {
+    ) throws(Error) -> NIST.FIPS.`186`.ECDSA.P256.PrivateKey {
         for message in messages {
             if message.label == rsaPrivateKey { throw .unsupported(.rsa) }
             let key: IETF.RFC.`5915`.ECPrivateKey
@@ -110,8 +110,8 @@ extension TLS.Client.Identity {
             }
             guard curve == .secp256r1 else { throw .unsupported(.curve(curve)) }
             let octets = Array(repeating: 0, count: max(0, 32 - key.privateKey.count)) + key.privateKey
-            do throws(NIST.FIPS.`186-5`.ECDSA.P256.Error) {
-                return try NIST.FIPS.`186-5`.ECDSA.P256.PrivateKey(rawRepresentation: octets)
+            do throws(NIST.FIPS.`186`.ECDSA.P256.Error) {
+                return try NIST.FIPS.`186`.ECDSA.P256.PrivateKey(rawRepresentation: octets)
             } catch {
                 throw .key(error)
             }
@@ -119,9 +119,9 @@ extension TLS.Client.Identity {
         throw .missing
     }
 
-    static func decode<Value: ISO.`8825`.DER.Parseable>(_ type: Value.Type, _ octets: [UInt8]) throws(Error) -> Value
-    where Value.Failure == ISO.`8824`.Error {
-        do throws(ISO.`8824`.Error) {
+    static func decode<Value: ISO.`8825`.`1`.DER.Parseable>(_ type: Value.Type, _ octets: [UInt8]) throws(Error) -> Value
+    where Value.Failure == ISO.`8824`.`1`.Error {
+        do throws(ISO.`8824`.`1`.Error) {
             return try Value(derEncoded: octets)
         } catch {
             throw .malformed(error)

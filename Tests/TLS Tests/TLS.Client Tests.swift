@@ -4,7 +4,7 @@ import IETF_RFC_7301
 import IETF_RFC_791
 import IETF_RFC_8446
 import IETF_RFC_9525
-import NIST_FIPS_186_5
+import NIST_FIPS_186
 import Random
 import Stream
 import Stream_Test_Support
@@ -232,7 +232,7 @@ extension TLS.Client.Test.`Edge Case` {
         let data = try #require(hello.extensions.first { $0.type == .keyShare })
         let shares = try IETF.RFC.`8446`.Extension.KeyShare.ClientHello(binary: data.data).clientShares
         #expect(shares.map(\.group) == [.x25519, .secp256r1])
-        let key = try NIST.FIPS.`186-5`.ECDSA.P256.PrivateKey(rawRepresentation: scalar)
+        let key = try NIST.FIPS.`186`.ECDSA.P256.PrivateKey(rawRepresentation: scalar)
         #expect(shares[1].keyExchange.map(\.underlying) == key.publicKey.uncompressed)
         #expect(hello.random.map(\.underlying) == [UInt8](0x60...0x7F))
     }

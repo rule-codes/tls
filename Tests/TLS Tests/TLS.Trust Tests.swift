@@ -2,7 +2,7 @@ import Foundation
 import IETF_RFC_1123
 import IETF_RFC_5280
 import IETF_RFC_9525
-import ISO_8824
+import ISO_8824_1
 import TLS
 import Testing
 
@@ -99,7 +99,7 @@ extension TLS.Trust.Test.`Edge Case` {
         let forged = try IETF.RFC.`5280`.Certificate(
             tbsCertificate: leaf.tbsCertificate,
             signatureAlgorithm: leaf.signatureAlgorithm,
-            signatureValue: ISO.`8824`.BitString(bytes: ArraySlice(signature))
+            signatureValue: ISO.`8824`.`1`.BitString(bytes: ArraySlice(signature))
         )
         let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
         #expect(throws: TLS.Trust.Error.path(.signature(certificate: 1))) {

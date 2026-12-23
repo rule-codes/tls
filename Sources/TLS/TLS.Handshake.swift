@@ -8,8 +8,8 @@ internal import IETF_RFC_7748
 internal import IETF_RFC_8422
 internal import IETF_RFC_8446
 internal import IETF_RFC_9525
-internal import ISO_8824
-internal import ISO_8825
+internal import ISO_8824_1
+internal import ISO_8825_1
 internal import Random
 internal import Stream
 
@@ -343,7 +343,7 @@ extension TLS.Handshake {
         var chain: [IETF.RFC.`5280`.Certificate] = []
         chain.reserveCapacity(entries.count)
         for entry in entries {
-            do throws(ISO.`8824`.Error) {
+            do throws(ISO.`8824`.`1`.Error) {
                 chain.append(try IETF.RFC.`5280`.Certificate(derEncoded: TLS.Suite.octets(entry)))
             } catch {
                 throw .certificate(.malformed(error))

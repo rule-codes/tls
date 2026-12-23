@@ -5,10 +5,10 @@ internal import IETF_RFC_5480
 internal import IETF_RFC_5758
 internal import IETF_RFC_8017
 internal import IETF_RFC_8446
-internal import ISO_8824
-internal import ISO_8825
-internal import NIST_FIPS_180_4
-internal import NIST_FIPS_186_5
+internal import ISO_8824_1
+internal import ISO_8825_1
+internal import NIST_FIPS_180
+internal import NIST_FIPS_186
 
 extension TLS {
     enum Signature {}
@@ -73,7 +73,7 @@ extension TLS.Signature {
         case IETF.RFC.`8017`.Identifier.rsaEncryption:
             let rsa = try rsa(key)
             let algorithm: IETF.RFC.`8017`.Algorithm
-            do throws(ISO.`8824`.Error) {
+            do throws(ISO.`8824`.`1`.Error) {
                 algorithm = try IETF.RFC.`8017`.Algorithm(derEncoded: Self.der(certificate.signatureAlgorithm))
             } catch {
                 throw .malformed
@@ -86,7 +86,7 @@ extension TLS.Signature {
 
         default:
             let algorithm: IETF.RFC.`5758`.Signature
-            do throws(ISO.`8824`.Error) {
+            do throws(ISO.`8824`.`1`.Error) {
                 algorithm = try IETF.RFC.`5758`.Signature(certificate.signatureAlgorithm)
             } catch {
                 throw .malformed
@@ -97,7 +97,7 @@ extension TLS.Signature {
     }
 
     static func rsa(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) throws(Failure) -> IETF.RFC.`8017`.Key {
-        do throws(ISO.`8824`.Error) {
+        do throws(ISO.`8824`.`1`.Error) {
             return try IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes))
         } catch {
             throw .malformed
@@ -105,7 +105,7 @@ extension TLS.Signature {
     }
 
     static func point(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) throws(Failure) -> IETF.RFC.`5480`.PublicKey {
-        do throws(ISO.`8824`.Error) {
+        do throws(ISO.`8824`.`1`.Error) {
             return try IETF.RFC.`5480`.PublicKey(key)
         } catch {
             throw .malformed
@@ -115,9 +115,9 @@ extension TLS.Signature {
     static func digest(_ message: [UInt8], hash algorithm: IETF.RFC.`5758`.Signature) -> [UInt8]? {
         let bytes = message.map(Byte.init(_:))
         switch algorithm {
-        case .ecdsaWithSHA256: return NIST.FIPS.`180-4`.SHA256.digest(bytes).bytes.map(\.underlying)
-        case .ecdsaWithSHA384: return NIST.FIPS.`180-4`.SHA384.digest(bytes).bytes.map(\.underlying)
-        case .ecdsaWithSHA512: return NIST.FIPS.`180-4`.SHA512.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA256: return NIST.FIPS.`180`.SHA256.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA384: return NIST.FIPS.`180`.SHA384.digest(bytes).bytes.map(\.underlying)
+        case .ecdsaWithSHA512: return NIST.FIPS.`180`.SHA512.digest(bytes).bytes.map(\.underlying)
         case .ecdsaWithSHA224, .dsaWithSHA224, .dsaWithSHA256: return nil
         }
     }
@@ -130,25 +130,25 @@ extension TLS.Signature {
         let ec = try point(key)
         guard case .uncompressed(let x, let y) = ec.point else { throw .unsupported }
         let value: IETF.RFC.`3279`.`Ecdsa-Sig-Value`
-        do throws(ISO.`8824`.Error) {
+        do throws(ISO.`8824`.`1`.Error) {
             value = try IETF.RFC.`3279`.`Ecdsa-Sig-Value`(derEncoded: signature)
         } catch {
             throw .malformed
         }
         switch ec.curve {
         case .secp256r1:
-            do throws(NIST.FIPS.`186-5`.ECDSA.P256.Error) {
-                let p256 = try NIST.FIPS.`186-5`.ECDSA.P256.PublicKey(x: x, y: y)
-                let signature = try NIST.FIPS.`186-5`.ECDSA.P256.Signature(r: value.r, s: value.s)
+            do throws(NIST.FIPS.`186`.ECDSA.P256.Error) {
+                let p256 = try NIST.FIPS.`186`.ECDSA.P256.PublicKey(x: x, y: y)
+                let signature = try NIST.FIPS.`186`.ECDSA.P256.Signature(r: value.r, s: value.s)
                 return p256.isValidSignature(signature, digest: digest)
             } catch {
                 throw .invalid
             }
 
         case .secp384r1:
-            do throws(NIST.FIPS.`186-5`.ECDSA.P384.Error) {
-                let p384 = try NIST.FIPS.`186-5`.ECDSA.P384.PublicKey(x: x, y: y)
-                let signature = try NIST.FIPS.`186-5`.ECDSA.P384.Signature(r: value.r, s: value.s)
+            do throws(NIST.FIPS.`186`.ECDSA.P384.Error) {
+                let p384 = try NIST.FIPS.`186`.ECDSA.P384.PublicKey(x: x, y: y)
+                let signature = try NIST.FIPS.`186`.ECDSA.P384.Signature(r: value.r, s: value.s)
                 return p384.isValidSignature(signature, digest: digest)
             } catch {
                 throw .invalid
@@ -202,16 +202,16 @@ extension TLS.Signature {
 
     static func sign(
         _ content: [UInt8],
-        key: NIST.FIPS.`186-5`.ECDSA.P256.PrivateKey
-    ) throws(ISO.`8824`.Error) -> [UInt8] {
+        key: NIST.FIPS.`186`.ECDSA.P256.PrivateKey
+    ) throws(ISO.`8824`.`1`.Error) -> [UInt8] {
         let signature = key.signature(for: content)
-        var serializer = ISO.`8825`.DER.Serializer()
+        var serializer = ISO.`8825`.`1`.DER.Serializer()
         try serializer.serialize(IETF.RFC.`3279`.`Ecdsa-Sig-Value`(r: signature.r, s: signature.s))
         return serializer.serializedBytes
     }
 
-    static func der(_ identifier: IETF.RFC.`5280`.AlgorithmIdentifier) throws(ISO.`8824`.Error) -> [UInt8] {
-        var serializer = ISO.`8825`.DER.Serializer()
+    static func der(_ identifier: IETF.RFC.`5280`.AlgorithmIdentifier) throws(ISO.`8824`.`1`.Error) -> [UInt8] {
+        var serializer = ISO.`8825`.`1`.DER.Serializer()
         try serializer.serialize(identifier)
         return serializer.serializedBytes
     }
