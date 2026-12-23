@@ -8,7 +8,7 @@ extension TLS.Client.Identity {
         case malformed(ISO.`8824`.Error)
         case certificate
         case missing
-        case key(NIST.FIPS.`1865`.ECDSA.P256.Error)
+        case key(NIST.FIPS.`186-5`.ECDSA.P256.Error)
         case unsupported(Kind)
         case mismatch
     }
