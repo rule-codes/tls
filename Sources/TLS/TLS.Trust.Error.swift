@@ -6,6 +6,7 @@ extension TLS.Trust {
         case empty
         case malformed(ISO.`8824`.Error)
         case unknownIssuer
+        case exhausted
         case path(IETF.RFC.`5280`.Path.Error)
         case identity
         case unsupported

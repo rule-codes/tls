@@ -183,3 +183,38 @@ extension TLS.Trust.Test.Unit {
         }
     }
 #endif
+
+extension TLS.Trust.Test.`Edge Case` {
+    static func namesake(_ serial: UInt64) throws -> IETF.RFC.`5280`.Certificate {
+        let intermediate = try TLS.Fixture.certificate(TLS.Fixture.intermediate)
+        var certificate = intermediate.tbsCertificate
+        certificate.serialNumber = .init(serial)
+        certificate.subjectPublicKeyInfo = try TLS.Fixture.certificate(TLS.Fixture.leaf).tbsCertificate.subjectPublicKeyInfo
+        return try IETF.RFC.`5280`.Certificate(
+            tbsCertificate: certificate,
+            signatureAlgorithm: intermediate.signatureAlgorithm,
+            signatureValue: intermediate.signatureValue
+        )
+    }
+
+    @Test
+    func `An issuer of the right name that leads nowhere does not hide the good one`() throws {
+        let root = try TLS.Fixture.certificate(TLS.Fixture.root)
+        let intermediate = try TLS.Fixture.certificate(TLS.Fixture.intermediate)
+        let trust = TLS.Trust(certificates: [root])
+        let leaf = try TLS.Fixture.certificate(TLS.Fixture.leaf)
+        for others in [[try Self.namesake(1), intermediate], [root, try Self.namesake(1), try Self.namesake(2), intermediate]] {
+            try trust.validate([leaf] + others, for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time())
+        }
+    }
+
+    @Test
+    func `A chain with more paths than the bound is refused`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        let leaf = try TLS.Fixture.certificate(TLS.Fixture.leaf)
+        let others = try (1...101).map { try Self.namesake($0) }
+        #expect(throws: TLS.Trust.Error.exhausted) {
+            try trust.validate([leaf] + others, for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time())
+        }
+    }
+}

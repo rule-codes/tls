@@ -1,4 +1,6 @@
+internal import Cardinal
 internal import File_System
+internal import IETF_RFC_4158
 public import IETF_RFC_5280
 public import IETF_RFC_7468
 public import IETF_RFC_9525
@@ -166,28 +168,22 @@ extension TLS.Trust {
     ) throws(Error) {
         guard let leaf = chain.first else { throw .empty }
         try Self.identify(leaf, as: reference)
-        let issuers = Dictionary(grouping: chain.dropFirst(), by: \.tbsCertificate.subject)
-        var path = [leaf]
-        var current = leaf
-        var failure: TLS.Trust.Error = .unknownIssuer
-        while path.count <= Self.depth {
-            for anchor in anchors where anchor.name == current.tbsCertificate.issuer {
-                do throws(IETF.RFC.`5280`.Path.Error) {
-                    try IETF.RFC.`5280`.Path(path.reversed()).validate(from: anchor, at: time) { certificate, key in
-                        TLS.Signature.verify(certificate, key: key)
-                    }
-                    return
-                } catch {
-                    failure = .path(error)
-                }
+        let builder = IETF.RFC.`4158`.Builder(
+            anchors: anchors,
+            intermediates: [IETF.RFC.`5280`.Certificate](chain.dropFirst()),
+            limits: IETF.RFC.`4158`.Limits(certificates: Cardinal(UInt(Self.depth)))
+        )
+        do throws(IETF.RFC.`4158`.Error) {
+            _ = try builder.route(to: leaf, at: time) { certificate, key in
+                TLS.Signature.verify(certificate, key: key)
             }
-            guard let next = issuers[current.tbsCertificate.issuer]?.first(where: { !path.contains($0) }) else {
-                throw failure
+        } catch {
+            switch error {
+            case .issuer: throw .unknownIssuer
+            case .path(let failure): throw .path(failure)
+            case .limit: throw .exhausted
             }
-            path.append(next)
-            current = next
         }
-        throw failure
     }
 
     static func identify(_ leaf: IETF.RFC.`5280`.Certificate, as reference: IETF.RFC.`9525`.Reference) throws(Error) {

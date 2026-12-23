@@ -25,7 +25,7 @@ extension TLS.Error {
             case .signature: .decryptError
             case .unsupported: .unsupportedCertificate
             case .path(.expired), .path(.notYetValid): .certificateExpired
-            case .empty, .malformed, .path, .identity: .badCertificate
+            case .empty, .malformed, .path, .identity, .exhausted: .badCertificate
             }
 
         case .random, .cut, .alert: nil
