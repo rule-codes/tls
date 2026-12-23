@@ -237,3 +237,38 @@ extension TLS.Client.Test.`Edge Case` {
         #expect(hello.random.map(\.underlying) == [UInt8](0x60...0x7F))
     }
 }
+
+extension TLS.Client.Test {
+    static func pinned(_ keys: Swift.String...) throws -> TLS.Client {
+        var trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        let host = try IETF.RFC.`1123`.Domain("server.test")
+        let pinned = Set(try keys.map(TLS.Trust.Test.key))
+        trust.pins = [try #require(TLS.Trust.Pin(host: host, keys: pinned))]
+        return TLS.Client(verification: .trusted(trust), random: TLS.Fixture.Counter(), time: { TLS.Fixture.now() })
+    }
+}
+
+extension TLS.Client.Test.Unit {
+    @Test(arguments: [TLS.Fixture.Session.ecdsa, .legacy])
+    func `A replayed handshake of either version completes where a pin is met`(_ session: TLS.Fixture.Session) async throws {
+        let client = try TLS.Client.Test.pinned(TLS.Trust.Test.otherKey, TLS.Trust.Test.rootKey)
+        let result = try await TLS.Client.Test.run(session, client: client)
+        #expect(result.reply == Array("olleh\n".utf8))
+    }
+}
+
+extension TLS.Client.Test.`Edge Case` {
+    @Test(arguments: [TLS.Fixture.Session.ecdsa, .legacy])
+    func `A replayed handshake of either version fails with the keys seen where no pin is met`(
+        _ session: TLS.Fixture.Session
+    ) async throws {
+        let client = try TLS.Client.Test.pinned(TLS.Trust.Test.otherKey)
+        let seen = try TLS.Trust.Test.seen()
+        await #expect {
+            _ = try await TLS.Client.Test.run(session, client: client)
+        } throws: { error in
+            guard case TLS.Failure<Stream.Memory.Failure>.right(.certificate(let failure)) = error else { return false }
+            return failure == seen
+        }
+    }
+}

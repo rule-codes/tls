@@ -11,8 +11,11 @@ extension TLS {
     public struct Trust: Sendable, Hashable {
         public let anchors: [IETF.RFC.`5280`.TrustAnchor]
 
-        public init(anchors: [IETF.RFC.`5280`.TrustAnchor]) {
+        public var pins: [Pin]
+
+        public init(anchors: [IETF.RFC.`5280`.TrustAnchor], pins: [Pin] = []) {
             self.anchors = anchors
+            self.pins = pins
         }
     }
 }
@@ -168,6 +171,11 @@ extension TLS.Trust {
     ) throws(Error) {
         guard let leaf = chain.first else { throw .empty }
         try Self.identify(leaf, as: reference)
+        let pinned = pins.reduce(into: Swift.Set<Key>()) { keys, pin in
+            if pin.applies(to: reference) { keys.formUnion(pin.keys) }
+        }
+        var seen: [Key] = []
+        var unreadable: TLS.Trust.Error?
         let builder = IETF.RFC.`4158`.Builder(
             anchors: anchors,
             intermediates: [IETF.RFC.`5280`.Certificate](chain.dropFirst()),
@@ -176,13 +184,37 @@ extension TLS.Trust {
         do throws(IETF.RFC.`4158`.Error) {
             _ = try builder.route(to: leaf, at: time) { certificate, key in
                 TLS.Signature.verify(certificate, key: key)
+            } accepting: { route in
+                guard !pinned.isEmpty else { return true }
+                do throws(TLS.Trust.Error) {
+                    let keys = try Self.keys(of: route)
+                    if keys.contains(where: pinned.contains) { return true }
+                    for key in keys where !seen.contains(key) {
+                        seen.append(key)
+                    }
+                } catch {
+                    unreadable = error
+                }
+                return false
             }
         } catch {
+            if let unreadable { throw unreadable }
+            guard seen.isEmpty else { throw .unpinned(seen: seen) }
             switch error {
-            case .issuer: throw .unknownIssuer
+            case .issuer, .refused: throw .unknownIssuer
             case .path(let failure): throw .path(failure)
             case .limit: throw .exhausted
             }
+        }
+    }
+
+    static func keys(of route: IETF.RFC.`4158`.Route) throws(Error) -> [Key] {
+        let infos =
+            route.path.certificates.reversed().map(\.tbsCertificate.subjectPublicKeyInfo) + [route.anchor.subjectPublicKeyInfo]
+        do throws(ISO.`8824`.Error) {
+            return try infos.map { info throws(ISO.`8824`.Error) in try Key(info) }
+        } catch {
+            throw .malformed(error)
         }
     }
 

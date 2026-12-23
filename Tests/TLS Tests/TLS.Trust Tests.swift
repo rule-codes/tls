@@ -130,6 +130,121 @@ extension TLS.Trust.Test.Unit {
     }
 }
 
+extension TLS.Trust.Test {
+    static let rootKey = "2f5033ddb59ae88e3da2f356cd31da09bc8dd2c6c326fb2d3ccfd721ba9d814c"
+    static let intermediateKey = "8527f20fa5a0c5e1ea417eaaecd3166cc883eb8fd652f1eafdd6fd8ebd341c38"
+    static let leafKey = "6dbf8e2122a6b987c3a2d1c22b54e266faa093fe1757385e9154791b84ca69c9"
+    static let otherKey = "78418bad07cfef10fcdcb81134d78a1f431b92a92588479bc0c4ef3eab3e2f26"
+
+    static func key(_ hex: Swift.String) throws -> TLS.Trust.Key {
+        try #require(TLS.Trust.Key(hex: hex))
+    }
+
+    static func pin(_ host: Swift.String, subdomains: Bool = false, _ keys: Swift.String...) throws -> TLS.Trust.Pin {
+        let domain = try IETF.RFC.`1123`.Domain(host)
+        return try #require(TLS.Trust.Pin(host: domain, subdomains: subdomains, keys: Set(try keys.map(key))))
+    }
+
+    static func trust(_ pins: TLS.Trust.Pin..., root: Swift.String = TLS.Fixture.root) throws -> TLS.Trust {
+        var trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(root)])
+        trust.pins = pins
+        return trust
+    }
+
+    static func validate(_ trust: TLS.Trust, host: Swift.String = "server.test") throws {
+        try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain(host)), at: TLS.Fixture.time())
+    }
+
+    static func seen() throws -> TLS.Trust.Error {
+        .unpinned(seen: try [leafKey, intermediateKey, rootKey].map(key))
+    }
+}
+
+extension TLS.Trust.Test.Unit {
+    @Test(arguments: [TLS.Trust.Test.leafKey, TLS.Trust.Test.intermediateKey, TLS.Trust.Test.rootKey])
+    func `A pin on the leaf, an intermediate or the root is met`(_ key: Swift.String) throws {
+        try TLS.Trust.Test.validate(try TLS.Trust.Test.trust(TLS.Trust.Test.pin("server.test", key)))
+    }
+
+    @Test
+    func `One key of several is enough`() throws {
+        let pin = try TLS.Trust.Test.pin("server.test", TLS.Trust.Test.otherKey, TLS.Trust.Test.leafKey)
+        try TLS.Trust.Test.validate(try TLS.Trust.Test.trust(pin))
+    }
+
+    @Test
+    func `A pin names the key of every certificate for it`() throws {
+        let reissued = try TLS.Fixture.certificate(TLS.Fixture.reissuedLeaf)
+        #expect(reissued != (try TLS.Fixture.certificate(TLS.Fixture.leaf)))
+        let key = try TLS.Trust.Key(reissued.tbsCertificate.subjectPublicKeyInfo)
+        #expect(key == (try TLS.Trust.Test.key(TLS.Trust.Test.leafKey)))
+        let pin = try #require(TLS.Trust.Pin(host: IETF.RFC.`1123`.Domain("server.test"), keys: [key]))
+        try TLS.Trust.Test.validate(try TLS.Trust.Test.trust(pin))
+    }
+
+    @Test
+    func `A pin for another host asks nothing of this one`() throws {
+        let pin = try TLS.Trust.Test.pin("other.test", subdomains: true, TLS.Trust.Test.otherKey)
+        try TLS.Trust.Test.validate(try TLS.Trust.Test.trust(pin))
+    }
+}
+
+extension TLS.Trust.Test.`Edge Case` {
+    @Test
+    func `A valid chain without a pinned key is refused and names the keys seen`() throws {
+        let trust = try TLS.Trust.Test.trust(TLS.Trust.Test.pin("server.test", TLS.Trust.Test.otherKey))
+        let seen = try TLS.Trust.Test.seen()
+        #expect(throws: seen) { try TLS.Trust.Test.validate(trust) }
+    }
+
+    @Test
+    func `A pinned key that the server sends beside the chain does not count`() throws {
+        let trust = try TLS.Trust.Test.trust(TLS.Trust.Test.pin("server.test", TLS.Trust.Test.otherKey))
+        let chain = try TLS.Fixture.chain() + [TLS.Fixture.certificate(TLS.Fixture.rsaRoot)]
+        let reference = IETF.RFC.`9525`.Reference.dns(try IETF.RFC.`1123`.Domain("server.test"))
+        let time = try TLS.Fixture.time()
+        let seen = try TLS.Trust.Test.seen()
+        #expect(throws: seen) { try trust.validate(chain, for: reference, at: time) }
+    }
+
+    @Test
+    func `A pinned key in a chain that is not valid does not make it valid`() throws {
+        let pin = try TLS.Trust.Test.pin("server.test", TLS.Trust.Test.leafKey)
+        let trust = try TLS.Trust.Test.trust(pin, root: TLS.Fixture.rsaRoot)
+        #expect(throws: TLS.Trust.Error.unknownIssuer) { try TLS.Trust.Test.validate(trust) }
+    }
+
+    @Test
+    func `A pin on the parent domain covers a subdomain only with its subdomains`() throws {
+        let with = try TLS.Trust.Test.trust(TLS.Trust.Test.pin("test", subdomains: true, TLS.Trust.Test.otherKey))
+        let without = try TLS.Trust.Test.trust(TLS.Trust.Test.pin("test", TLS.Trust.Test.otherKey))
+        let seen = try TLS.Trust.Test.seen()
+        #expect(throws: seen) { try TLS.Trust.Test.validate(with) }
+        try TLS.Trust.Test.validate(without)
+    }
+
+    @Test
+    func `A pin with subdomains covers its own host, in any case of letters`() throws {
+        let pin = try TLS.Trust.Test.pin("Server.TEST", subdomains: true, TLS.Trust.Test.otherKey)
+        let trust = try TLS.Trust.Test.trust(pin)
+        let seen = try TLS.Trust.Test.seen()
+        #expect(throws: seen) { try TLS.Trust.Test.validate(trust) }
+    }
+
+    @Test
+    func `A key of any pin that applies to the host is enough`() throws {
+        let parent = try TLS.Trust.Test.pin("test", subdomains: true, TLS.Trust.Test.rootKey)
+        let host = try TLS.Trust.Test.pin("server.test", TLS.Trust.Test.otherKey)
+        try TLS.Trust.Test.validate(try TLS.Trust.Test.trust(host, parent))
+    }
+
+    @Test
+    func `An empty set of keys is not a pin, and a digest of another length is not a key`() throws {
+        #expect(TLS.Trust.Pin(host: try IETF.RFC.`1123`.Domain("server.test"), keys: []) == nil)
+        #expect(TLS.Trust.Key(hex: Swift.String(repeating: "ab", count: 20)) == nil)
+    }
+}
+
 #if os(Linux)
     import File_System
 

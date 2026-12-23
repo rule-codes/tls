@@ -11,5 +11,6 @@ extension TLS.Trust {
         case identity
         case unsupported
         case signature
+        case unpinned(seen: [TLS.Trust.Key])
     }
 }

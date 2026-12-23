@@ -464,3 +464,19 @@ extension TLS.Fixture {
         -----END PRIVATE KEY-----
         """
 }
+
+extension TLS.Fixture {
+    static let reissuedLeaf = """
+        -----BEGIN CERTIFICATE-----
+        MIIBiDCCAS6gAwIBAgIBBzAKBggqhkjOPQQDAjAWMRQwEgYDVQQDDAtzZXJ2ZXIu
+        dGVzdDAgFw0yNjEyMjMyMjA0NTZaGA8yMTI2MTEyOTIyMDQ1NlowFjEUMBIGA1UE
+        AwwLc2VydmVyLnRlc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASnkDQj9Nc8
+        5vBW5Xi6DJNKa7YVAP6QOuhzVO+oO4s8H6wVEkJnS4tfemQ+SO7i2PRjfTSMn0OM
+        lRKse8daDZ49o2swaTAdBgNVHQ4EFgQU7Hnoa/qu1dyoaJWUNxabfmbFRPowHwYD
+        VR0jBBgwFoAU7Hnoa/qu1dyoaJWUNxabfmbFRPowDwYDVR0TAQH/BAUwAwEB/zAW
+        BgNVHREEDzANggtzZXJ2ZXIudGVzdDAKBggqhkjOPQQDAgNIADBFAiEAiSeaxwlY
+        79rd3WQjzdlpAcpLnaO9/5QfMj7+s5Bx45sCIAGy5emjeG5MMPLiOp3unDIdXAoE
+        Y0fU+CetLJWCI9Mh
+        -----END CERTIFICATE-----
+        """
+}
