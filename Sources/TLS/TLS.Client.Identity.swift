@@ -120,7 +120,7 @@ extension TLS.Client.Identity {
     }
 
     static func decode<Value: ISO.`8825`.`1`.DER.Parseable>(_ type: Value.Type, _ octets: [UInt8]) throws(Error) -> Value
-    where Value.Failure == ISO.`8824`.`1`.Error {
+    where Value.ASN1Failure == ISO.`8824`.`1`.Error {
         do throws(ISO.`8824`.`1`.Error) {
             return try Value(derEncoded: octets)
         } catch {
