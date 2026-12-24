@@ -101,6 +101,15 @@ extension TLS.Trust.Test.`Edge Case` {
     }
 
     @Test
+    func `A required certificate policy refuses a chain that names none`() throws {
+        var trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        trust.policy.requiresExplicitPolicy = true
+        #expect(throws: TLS.Trust.Error.path(.policy(certificate: 0))) {
+            try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time())
+        }
+    }
+
+    @Test
     func `A chain before its validity is refused`() throws {
         let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
         #expect(throws: TLS.Trust.Error.path(.notYetValid(certificate: 0))) {
