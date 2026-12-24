@@ -6,14 +6,6 @@ Class: composition.
 
 Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
 
-## Pinning
-
-A `TLS.Trust.Pin` states, for a host name with or without its subdomains, which public keys the client expects, each by the SHA-256 of its `SubjectPublicKeyInfo`. Set them in `TLS.Trust.pins`. At least one of the keys must stand in the validated chain, or the handshake fails with `TLS.Trust.Error.unpinned`, which names the keys that were seen. A pin replaces no other check, and an empty set is not a pin.
-
-State more than one key: the one in use and at least one in reserve, so that the key can be changed without locking clients out.
-
-Every certificate for the same key meets the same pin, so a renewal that keeps the key needs no change. Where several pins apply to a host, a key of any of them is enough. A pin applies to a host reached by its name, never by an IP address.
-
 ## Install
 
 - `.package(url: "https://github.com/rule-codes/tls", branch: "main")`
