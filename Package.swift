@@ -56,7 +56,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/time", branch: "main"),
         .package(url: "https://github.com/rule-codes/file-system", branch: "main"),
         .package(url: "https://github.com/rule-codes/socket", branch: "main", traits: ["Event"]),
-        .package(url: "https://github.com/rule-codes/process", branch: "main"),
+        .package(url: "https://github.com/rule-codes/thread", branch: "main", traits: ["Event"]),
+        .package(url: "https://github.com/rule-codes/process", branch: "main", traits: ["IO"]),
         .package(url: "https://github.com/rule-codes/environment", branch: "main"),
     ],
     targets: [
@@ -127,6 +128,7 @@ let package = Package(
         .testTarget(
             name: "TLS Tests",
             dependencies: [
+                .product(name: "Thread Event Stream", package: "thread", condition: .when(platforms: [.linux])),
                 .target(name: "TLS"),
                 .product(name: "Stream", package: "stream"),
                 .product(name: "Stream Test Support", package: "stream"),

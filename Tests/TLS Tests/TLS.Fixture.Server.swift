@@ -1,4 +1,5 @@
 #if os(Linux)
+    import Byte
     import File_System
     import IETF_RFC_1123
     import IETF_RFC_7301
@@ -10,6 +11,8 @@
     import Socket
     import Socket_Event
     import Stream
+    import Stream_Test_Support
+    import Thread_Event_Stream
     import TLS
 
     extension TLS.Fixture {
@@ -97,11 +100,11 @@
             return arguments
         }
 
-        static func port(of server: Process.Reader) throws -> IETF.RFC.`768`.Port {
+        static func port(of server: inout Kernel.Descriptor.Reader) async throws -> IETF.RFC.`768`.Port {
             var printed: [UInt8] = []
             while true {
-                let chunk = try server.read(upTo: 256)
-                printed += chunk
+                let next = try await Stream.Laws.read(once: &server, maximum: 256)
+                printed += next.bytes.map { UInt8(bitPattern: $0) }
                 let text = Swift.String(decoding: printed, as: UTF8.self)
                 if let range = text.firstRange(of: "ACCEPT 127.0.0.1:") {
                     let rest = text[range.upperBound...]
@@ -111,7 +114,7 @@
                         return IETF.RFC.`768`.Port(port)
                     }
                 }
-                guard !chunk.isEmpty else { throw Unavailable(description: "openssl s_server ended without accepting: \(text)") }
+                guard !next.ended else { throw Unavailable(description: "openssl s_server ended without accepting: \(text)") }
             }
         }
 
@@ -170,29 +173,32 @@
                 let settings = "openssl_conf = d\n[d]\nssl_conf = s\n[s]\nsystem_default = sd\n[sd]\nOptions = -ExtendedMasterSecret\n"
                 environment = ["OPENSSL_CONF": try Self.file(Array(settings.utf8), files: &files)]
             }
-            let server = try Process.Spawn.reading(
-                .init(executable: "openssl", arguments: try arguments(files: &files, keys: keys), environment: environment, stdout: .pipe)
+            let configuration = Process.Spawn.Configuration(
+                executable: "openssl",
+                arguments: try arguments(files: &files, keys: keys),
+                environment: environment,
+                stdout: .pipe
             )
-            defer {
-                try? server.terminate()
-                _ = try? server.wait()
-            }
-            let port = try Self.port(of: server)
-            let socket = try await Socket.connect(to: .ipv4(.loopback(port: port)), io: IO.platform())
-            let sent = TLS.Fixture.Tape()
-            let received = TLS.Fixture.Tape()
-            let below = Stream.Duplex(
-                reader: TLS.Fixture.Tape.Reader(base: socket.reader, tape: received),
-                writer: TLS.Fixture.Tape.Writer(base: socket.writer, tape: sent)
-            )
-            var recording = try await Self.talk(below, client: client, to: reference, exchange: exchange)
-            recording.client = sent.recorded
-            recording.server = received.recorded
-            let log = Swift.String(decoding: try File(File.Path(keys)).read.bytes().map(\.underlying), as: UTF8.self)
-            if let line = log.split(separator: "\n").first(where: { $0.hasPrefix("CLIENT_RANDOM ") }) {
-                recording.primary = Swift.String(line.split(separator: " ")[2])
-            }
-            return recording
+            return try await Process.Spawn.running(configuration, ending: .init([])) { server throws in
+                var printed = server.output.take()!
+                let port = try await Self.port(of: &printed)
+                let socket = try await Socket.connect(to: .ipv4(.loopback(port: port)), io: IO.platform())
+                let sent = TLS.Fixture.Tape()
+                let received = TLS.Fixture.Tape()
+                let below = Stream.Duplex(
+                    reader: TLS.Fixture.Tape.Reader(base: socket.reader, tape: received),
+                    writer: TLS.Fixture.Tape.Writer(base: socket.writer, tape: sent)
+                )
+                var recording = try await Self.talk(below, client: client, to: reference, exchange: exchange)
+                recording.client = sent.recorded
+                recording.server = received.recorded
+                let log = Swift.String(decoding: try File(File.Path(keys)).read.bytes().map(\.underlying), as: UTF8.self)
+                if let line = log.split(separator: "\n").first(where: { $0.hasPrefix("CLIENT_RANDOM ") }) {
+                    recording.primary = Swift.String(line.split(separator: " ")[2])
+                }
+                await printed.close()
+                return recording
+            }.value
         }
     }
 #endif
