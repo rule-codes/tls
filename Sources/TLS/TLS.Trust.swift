@@ -13,9 +13,16 @@ extension TLS {
 
         public var pins: [Pin]
 
-        public init(anchors: [IETF.RFC.`5280`.TrustAnchor], pins: [Pin] = []) {
+        public var policy: IETF.RFC.`5280`.Path.Policy
+
+        public init(
+            anchors: [IETF.RFC.`5280`.TrustAnchor],
+            pins: [Pin] = [],
+            policy: IETF.RFC.`5280`.Path.Policy = IETF.RFC.`5280`.Path.Policy()
+        ) {
             self.anchors = anchors
             self.pins = pins
+            self.policy = policy
         }
     }
 }
@@ -180,7 +187,8 @@ extension TLS.Trust {
         let builder = IETF.RFC.`4158`.Builder(
             anchors: anchors,
             intermediates: [IETF.RFC.`5280`.Certificate](chain.dropFirst()),
-            limits: IETF.RFC.`4158`.Limits(certificates: Cardinal(UInt(Self.depth)))
+            limits: IETF.RFC.`4158`.Limits(certificates: Cardinal(UInt(Self.depth))),
+            policy: policy
         )
         do throws(IETF.RFC.`4158`.Error) {
             _ = try builder.route(to: leaf, at: time) { certificate, key in
