@@ -9,6 +9,7 @@ extension TLS.Trust {
         case exhausted
         case path(IETF.RFC.`5280`.Path.Error)
         case identity
+        case purpose
         case unsupported
         case signature
         case unpinned(seen: [TLS.Trust.Key])

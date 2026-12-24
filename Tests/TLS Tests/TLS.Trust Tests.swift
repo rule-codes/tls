@@ -56,6 +56,23 @@ extension TLS.Trust.Test.Unit {
 
 extension TLS.Trust.Test.`Edge Case` {
     @Test
+    func `A certificate whose extendedKeyUsage leaves serverAuth out is refused`() throws {
+        let server = try TLS.Fixture.certificate(TLS.Fixture.leaf)
+        var tbs = server.tbsCertificate
+        tbs.extensions.removeAll { $0.extnID == IETF.RFC.`5280`.ExtendedKeyUsage.extensionID }
+        tbs.extensions.append(try IETF.RFC.`5280`.ExtendedKeyUsage([IETF.RFC.`5280`.ExtendedKeyUsage.ID.clientAuth]).makeExtension())
+        let client = try IETF.RFC.`5280`.Certificate(
+            tbsCertificate: tbs,
+            signatureAlgorithm: server.signatureAlgorithm,
+            signatureValue: server.signatureValue
+        )
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        #expect(throws: TLS.Trust.Error.purpose) {
+            try trust.validate([client], for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time())
+        }
+    }
+
+    @Test
     func `A chain to an anchor the client does not trust is refused`() throws {
         let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.leaf)])
         #expect(throws: TLS.Trust.Error.unknownIssuer) {

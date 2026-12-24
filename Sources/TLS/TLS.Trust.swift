@@ -171,6 +171,7 @@ extension TLS.Trust {
     ) throws(Error) {
         guard let leaf = chain.first else { throw .empty }
         try Self.identify(leaf, as: reference)
+        try Self.authorizeServer(leaf)
         let pinned = pins.reduce(into: Swift.Set<Key>()) { keys, pin in
             if pin.applies(to: reference) { keys.formUnion(pin.keys) }
         }
@@ -216,6 +217,16 @@ extension TLS.Trust {
         } catch {
             throw .malformed(error)
         }
+    }
+
+    static func authorizeServer(_ leaf: IETF.RFC.`5280`.Certificate) throws(Error) {
+        let permitted: Bool
+        do throws(ISO.`8824`.`1`.Error) {
+            permitted = try leaf.permits(IETF.RFC.`5280`.ExtendedKeyUsage.ID.serverAuth)
+        } catch {
+            throw .malformed(error)
+        }
+        guard permitted else { throw .purpose }
     }
 
     static func identify(_ leaf: IETF.RFC.`5280`.Certificate, as reference: IETF.RFC.`9525`.Reference) throws(Error) {
