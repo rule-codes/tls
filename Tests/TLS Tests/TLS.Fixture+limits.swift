@@ -106,3 +106,19 @@ extension TLS.Fixture {
         -----END CERTIFICATE-----
         """
 }
+
+extension TLS.Fixture {
+    static let agreementLeaf = """
+        -----BEGIN CERTIFICATE-----
+        MIIBlDCCATugAwIBAgIBBzAKBggqhkjOPQQDAjAWMRQwEgYDVQQDDAtzZXJ2ZXIu
+        dGVzdDAgFw0yNjEyMjUwMjQ3MTdaGA8yMTI2MTIwMTAyNDcxN1owFjEUMBIGA1UE
+        AwwLc2VydmVyLnRlc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQ0Hi3PX5Dd
+        ofIDElX6+wpzTMGDB7jGJ3eLf2eJQMq0BSdMHZZEBoySaq3qRMDhZoTKxoGSsCFN
+        2yBzbnOdgEmYo3gwdjAdBgNVHQ4EFgQUNbe3s0XDy20vN6yJbsXBNEUtJA8wHwYD
+        VR0jBBgwFoAUNbe3s0XDy20vN6yJbsXBNEUtJA8wDAYDVR0TAQH/BAIwADAOBgNV
+        HQ8BAf8EBAMCAwgwFgYDVR0RBA8wDYILc2VydmVyLnRlc3QwCgYIKoZIzj0EAwID
+        RwAwRAIgKHNcUX3iBI221mHjSP6Y3GVfWeV/VWs6rOGDTlc1tM8CIHx0nEWshf78
+        w49qQG9n2vQaXxgBV5ZsXDdUK6lYHHHK
+        -----END CERTIFICATE-----
+        """
+}

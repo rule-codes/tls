@@ -149,6 +149,17 @@ extension TLS.Signature {
         }
     }
 
+    static func isPermitted(_ leaf: IETF.RFC.`5280`.Certificate) -> Bool {
+        guard let found = leaf.tbsCertificate.extensions.first(where: { $0.extnID == IETF.RFC.`5280`.KeyUsage.extensionID }) else {
+            return true
+        }
+        do throws(ISO.`8824`.`1`.Error) {
+            return try IETF.RFC.`5280`.KeyUsage(found).digitalSignature
+        } catch {
+            return false
+        }
+    }
+
     static func point(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) throws(Failure) -> IETF.RFC.`5480`.PublicKey {
         do throws(ISO.`8824`.`1`.Error) {
             return try IETF.RFC.`5480`.PublicKey(key)

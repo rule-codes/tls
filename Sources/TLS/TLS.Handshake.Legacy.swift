@@ -21,6 +21,7 @@ extension TLS.Handshake.Legacy {
     static let extensions: [IETF.RFC.`8446`.ExtensionType] = [
         .serverName,
         .alpn,
+        .supportedGroups,
         IETF.RFC.`8422`.PointFormats.extensionType,
         IETF.RFC.`7627`.Extension.extensionType,
         IETF.RFC.`5746`.Extension.extensionType,
@@ -81,12 +82,7 @@ extension TLS.Handshake {
         _ hello: IETF.RFC.`8446`.Handshake.ServerHello
     ) throws(TLS.Error) -> (TLS.Handshake.Legacy, IETF.RFC.`7301`.ProtocolIdentifier?) {
         guard let suite = IETF.RFC.`5289`.Suite(hello.cipherSuite) else { throw .aborted(.illegalParameter) }
-        var types: [IETF.RFC.`8446`.ExtensionType] = []
-        for data in hello.extensions {
-            guard Legacy.extensions.contains(data.type) else { throw .aborted(.unsupportedExtension) }
-            guard !types.contains(data.type) else { throw .aborted(.illegalParameter) }
-            types.append(data.type)
-        }
+        try admit(hello.extensions, among: Legacy.extensions)
         guard let primary = hello.extensions.first(where: { $0.type == IETF.RFC.`7627`.Extension.extensionType }) else {
             throw .aborted(.handshakeFailure)
         }

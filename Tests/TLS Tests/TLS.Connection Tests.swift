@@ -1,4 +1,5 @@
 import IETF_RFC_8446
+import NIST_SP_800_38D
 import Stream
 import Stream_Test_Support
 import Testing
@@ -111,5 +112,98 @@ import Testing
             guard case Failure.right(.alert(.badRecordMac)) = error else { return false }
             return true
         }
+    }
+}
+
+extension `TLS.Connection Tests` {
+    static func refusal(of reader: inout Reader) async -> TLS.Error? {
+        do throws(Failure) {
+            _ = try await reader.octets()
+            return nil
+        } catch {
+            return error.right
+        }
+    }
+
+    static func update(_ mode: UInt8) throws -> [UInt8] {
+        IETF.RFC.`8446`.Handshake.KeyUpdate(requestUpdate: .init(rawValue: mode)).message.bytes.map(\.underlying)
+    }
+
+    @Test(arguments: [(32, true), (33, false)]) func `a limited number of records may pass without data`(count: Int, isRead: Bool) async throws {
+        var pair = try Self.pair()
+        for _ in 0..<count {
+            let sealed = try #require(try pair.first.writer.cipher?.seal([], type: .applicationData))
+            try await pair.first.writer.below.write(sealed.span)
+        }
+        try await pair.first.writer.send([1])
+        #expect(await Self.refusal(of: &pair.second.reader) == (isRead ? nil : .aborted(.unexpectedMessage)))
+    }
+
+    @Test func `a limited number of key updates may pass without data`() async throws {
+        var pair = try Self.pair()
+        for _ in 0..<33 {
+            try await pair.first.writer.send(Self.update(0).map { Byte($0) })
+            pair.first.writer.cipher = try pair.first.writer.cipher?.next()
+        }
+        #expect(await Self.refusal(of: &pair.second.reader) == .aborted(.unexpectedMessage))
+    }
+
+    @Test func `a key update that asks for something unknown is refused`() async throws {
+        var pair = try Self.pair()
+        try await pair.first.writer.send(Self.update(2).map { Byte($0) })
+        #expect(await Self.refusal(of: &pair.second.reader) == .aborted(.illegalParameter))
+    }
+
+    @Test func `a server that cancels in TLS 1.3 can still send its data`() async throws {
+        var pair = try Self.pair()
+        try await pair.first.writer.send([1, 90].map { Byte($0 as UInt8) }, type: .alert)
+        try await pair.first.writer.send([7])
+        #expect(try await pair.second.reader.octets() == [7])
+    }
+
+    @Test func `a handshake message over 128 KiB is refused at its header`() async throws {
+        var pair = try Self.pair()
+        try await pair.first.writer.send([4, 2, 0, 1].map { Byte($0 as UInt8) })
+        #expect(await Self.refusal(of: &pair.second.reader) == .aborted(.illegalParameter))
+    }
+
+    @Test func `a plain record over 16 KiB is refused`() async throws {
+        let ends = Stream.Memory.pair(capacity: 65_536)
+        var reader = Reader(ends.first.reader, cipher: nil, link: TLS.Link())
+        var writer = ends.second.writer
+        try await writer.send([22, 3, 3, 0x40, 0x01] + [UInt8](repeating: 0, count: 16_385))
+        #expect(await Self.refusal(of: &reader) == .aborted(.recordOverflow))
+    }
+
+    @Test func `an empty handshake record is refused`() async throws {
+        let ends = Stream.Memory.pair()
+        var reader = Reader(ends.first.reader, cipher: nil, link: TLS.Link())
+        var writer = ends.second.writer
+        try await writer.send([22, 3, 3, 0, 0])
+        var refusal: TLS.Error?
+        do throws(Failure) { _ = try await reader.message() } catch { refusal = error.right }
+        #expect(refusal == .aborted(.unexpectedMessage) || refusal == .aborted(.decodeError))
+    }
+
+    @Test func `a sealed record that opens to more than 16 KiB is refused`() async throws {
+        let cipher = try Self.cipher(1)
+        guard case .tls1_3(let iv, _) = cipher.form else { return }
+        let inner = [UInt8](repeating: 0, count: 16_385) + [23]
+        let header = try IETF.RFC.`8446`.Record.Protection.additionalData(length: Cardinal(UInt(inner.count + 16)))
+        let nonce = try IETF.RFC.`8446`.Record.Protection.nonce(writeIV: iv, sequenceNumber: 0)
+        let box = try cipher.gcm.encrypt(inner, initializationVector: TLS.Suite.octets(nonce), authenticating: TLS.Suite.octets(header))
+        let ends = Stream.Memory.pair(capacity: 65_536)
+        var reader = Reader(ends.first.reader, cipher: cipher, link: TLS.Link())
+        var writer = ends.second.writer
+        try await writer.send(TLS.Suite.octets(header) + box.ciphertext + box.tag)
+        #expect(await Self.refusal(of: &reader) == .aborted(.recordOverflow))
+    }
+
+    @Test func `a limited number of change records may pass in a handshake`() async throws {
+        let ends = Stream.Memory.pair()
+        var reader = Reader(ends.first.reader, cipher: nil, link: TLS.Link())
+        var writer = ends.second.writer
+        for _ in 0..<33 { try await writer.send([20, 3, 3, 0, 1, 1]) }
+        #expect(await Self.refusal(of: &reader) == .aborted(.unexpectedMessage))
     }
 }

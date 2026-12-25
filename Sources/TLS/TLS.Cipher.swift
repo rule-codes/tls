@@ -104,7 +104,10 @@ extension TLS.Cipher {
                 let inner = try IETF.RFC.`8446`.Record.InnerPlaintext(binary: TLS.Suite.bytes(plaintext))
                 return TLS.Record(type: inner.type, content: inner.content)
             } catch {
-                throw .aborted(.unexpectedMessage)
+                switch error {
+                case .contentTooLarge, .tooLarge: throw .aborted(.recordOverflow)
+                default: throw .aborted(.unexpectedMessage)
+                }
             }
 
         case .tls1_2(let salt):

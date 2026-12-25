@@ -1,3 +1,4 @@
+internal import IETF_RFC_5246
 internal import IETF_RFC_5280
 internal import IETF_RFC_5289
 internal import IETF_RFC_5746
@@ -20,6 +21,8 @@ extension TLS {
         var transcript = IETF.RFC.`8446`.KeySchedule.Transcript()
         var generator: any Random.Generator
         var clientRandom: [Byte] = []
+        var session: [Byte] = []
+        var offered: [IETF.RFC.`8446`.ExtensionType] = []
 
         init(client: TLS.Client, reference: IETF.RFC.`9525`.Reference) {
             self.client = client
@@ -50,6 +53,8 @@ extension TLS.Handshake {
             return try agree(on: hello, shares: shares)
         }
         reader.records.decoder.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.server) }
+        try await writer.send(IETF.RFC.`5246`.ChangeCipherSpec().bytes, type: .changeCipherSpec)
+        writer.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.client) }
 
         let extensions = try await reader.message()
         let negotiated = try Failure.lifting { () throws(TLS.Error) in try encryptedExtensions(extensions) }
@@ -73,7 +78,6 @@ extension TLS.Handshake {
         reader.records.decoder.cipher = application.server
         reader.records.decoder.finished = true
 
-        writer.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.client) }
         for answer in try Failure.lifting({ () throws(TLS.Error) in try answers(to: requested, secret: agreed.client) }) {
             try await writer.send(answer)
         }
@@ -86,7 +90,9 @@ extension TLS.Handshake {
 
     private mutating func hello(shares: Shares) throws(TLS.Error) -> [Byte] {
         clientRandom = TLS.Suite.bytes(try random(32))
+        session = TLS.Suite.bytes(try random(32))
         let hello = try clientHello(random: clientRandom, shares: try shares.entries())
+        offered = hello.extensions.map(\.type)
         transcript.append(hello.message)
         return hello.message.bytes
     }
@@ -182,6 +188,7 @@ extension TLS.Handshake {
             }
             return try IETF.RFC.`8446`.Handshake.ClientHello(
                 random: random,
+                legacySessionID: session,
                 cipherSuites: [TLS.Suite.identifier] + TLS.Suite.legacy.map(\.cipherSuite),
                 extensions: extensions
             )
@@ -202,15 +209,17 @@ extension TLS.Handshake {
         }
         guard !hello.isHelloRetryRequest else { throw .aborted(.handshakeFailure) }
         guard hello.legacyCompressionMethod == 0 else { throw .aborted(.illegalParameter) }
+        guard hello.legacyVersion == .tls1_2 else { throw .aborted(.protocolVersion) }
         guard let versions = hello.extensions.first(where: { $0.type == .supportedVersions }) else {
-            guard hello.legacyVersion == .tls1_2 else { throw .aborted(.protocolVersion) }
             guard hello.downgrade == nil, TLS.Suite.legacy.contains(where: { $0.cipherSuite == hello.cipherSuite }) else {
                 throw .aborted(.illegalParameter)
             }
+            guard hello.legacySessionIDEcho != session else { throw .aborted(.illegalParameter) }
             transcript.append(message)
             return hello
         }
-        guard hello.cipherSuite == TLS.Suite.identifier, hello.legacySessionIDEcho.isEmpty else { throw .aborted(.illegalParameter) }
+        guard hello.cipherSuite == TLS.Suite.identifier, hello.legacySessionIDEcho == session else { throw .aborted(.illegalParameter) }
+        try admit(hello.extensions, among: [.supportedVersions, .keyShare])
         let selected: IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello
         do throws(IETF.RFC.`8446`.Extension.SupportedVersions.Error) {
             selected = try IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello(binary: versions.data)
@@ -247,7 +256,21 @@ extension TLS.Handshake {
             throw .aborted(.decodeError)
         }
         transcript.append(message)
+        try admit(extensions.extensions, among: [.serverName, .alpn, .supportedGroups])
         return try negotiated(in: extensions.extensions)
+    }
+
+    func admit(
+        _ extensions: [IETF.RFC.`8446`.Extension.Data],
+        among permitted: [IETF.RFC.`8446`.ExtensionType]
+    ) throws(TLS.Error) {
+        var types: [IETF.RFC.`8446`.ExtensionType] = []
+        for data in extensions {
+            guard offered.contains(data.type) else { throw .aborted(.unsupportedExtension) }
+            guard permitted.contains(data.type), !types.contains(data.type) else { throw .aborted(.illegalParameter) }
+            guard data.type != .serverName || data.data.isEmpty else { throw .aborted(.decodeError) }
+            types.append(data.type)
+        }
     }
 
     func negotiated(in extensions: [IETF.RFC.`8446`.Extension.Data]) throws(TLS.Error) -> IETF.RFC.`7301`.ProtocolIdentifier? {
@@ -335,16 +358,21 @@ extension TLS.Handshake {
             throw .aborted(.decodeError)
         }
         guard list.certificateRequestContext.isEmpty else { throw .aborted(.illegalParameter) }
+        for entry in list.certificateList { try admit(entry.extensions, among: []) }
         return try key(of: list.certificateList.map(\.certificateData))
     }
 
     func key(of certificates: [[Byte]]) throws(TLS.Error) -> IETF.RFC.`5280`.SubjectPublicKeyInfo {
-        guard case .trusted(let trust) = client.verification else {
-            return try unverified(certificates).tbsCertificate.subjectPublicKeyInfo
-        }
+        let leaf = try leaf(of: certificates)
+        guard TLS.Signature.isPermitted(leaf) else { throw .aborted(.illegalParameter) }
+        return leaf.tbsCertificate.subjectPublicKeyInfo
+    }
+
+    func leaf(of certificates: [[Byte]]) throws(TLS.Error) -> IETF.RFC.`5280`.Certificate {
+        guard case .trusted(let trust) = client.verification else { return try unverified(certificates) }
         guard let time = client.time() else { throw .aborted(.internalError) }
         do throws(TLS.Trust.Error) {
-            return try trust.validate(encoded: certificates, for: reference, at: time).tbsCertificate.subjectPublicKeyInfo
+            return try trust.validate(encoded: certificates, for: reference, at: time)
         } catch {
             throw .certificate(error)
         }

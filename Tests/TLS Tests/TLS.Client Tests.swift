@@ -225,7 +225,7 @@ extension TLS.Client.Test.`Edge Case` {
         let scalar = [UInt8](0x40...0x5F)
         let client = TLS.Client(
             verification: .unverified,
-            random: TLS.Client.Test.Script(chunks: [[UInt8](0x00...0x1F), [UInt8](repeating: 0xFF, count: 32), scalar, [UInt8](0x60...0x7F)]),
+            random: TLS.Client.Test.Script(chunks: [[UInt8](0x00...0x1F), [UInt8](repeating: 0xFF, count: 32), scalar, [UInt8](0x60...0x7F), [UInt8](0x80...0x9F)]),
             time: { nil }
         )
         let hello = try await TLS.Client.Test.hello(of: client)
@@ -235,6 +235,7 @@ extension TLS.Client.Test.`Edge Case` {
         let key = try NIST.FIPS.`186`.ECDSA.P256.PrivateKey(rawRepresentation: scalar)
         #expect(shares[1].keyExchange.map(\.underlying) == key.publicKey.uncompressed)
         #expect(hello.random.map(\.underlying) == [UInt8](0x60...0x7F))
+        #expect(hello.legacySessionID.map(\.underlying) == [UInt8](0x80...0x9F))
     }
 }
 

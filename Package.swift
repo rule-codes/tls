@@ -152,6 +152,7 @@ let package = Package(
                 .product(name: "ISO 8824-1", package: "iso-8824-1"),
                 .product(name: "ISO 8825-1", package: "iso-8825-1"),
                 .product(name: "NIST FIPS 186", package: "nist-fips-186"),
+                .product(name: "NIST SP 800-38D", package: "nist-sp-800-38d"),
                 .product(name: "Socket", package: "socket", condition: .when(platforms: [.linux])),
                 .product(name: "Socket Event", package: "socket", condition: .when(platforms: [.linux])),
                 .product(name: "Process", package: "process", condition: .when(platforms: [.linux])),

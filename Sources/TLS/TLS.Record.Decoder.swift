@@ -6,11 +6,14 @@ extension TLS.Record {
         var cipher: TLS.Cipher?
         var finished: Bool
         var skipsChange = true
+        var changes = 0
     }
 }
 
 extension TLS.Record.Decoder {
     typealias Limits = IETF.RFC.`8446`.Record.Limits
+
+    static let idle = 32
 
     static let limit = Limits.headerSize + Limits.maxCiphertextLength
 }
@@ -29,10 +32,12 @@ extension TLS.Record.Decoder: Stream.Decoder {
             throw .aborted(.decodeError)
         }
         if record.contentType == .changeCipherSpec, !finished, skipsChange {
-            guard record.fragment == [Byte(bitPattern: 1)] else { throw .aborted(.unexpectedMessage) }
+            changes += 1
+            guard record.fragment == [Byte(bitPattern: 1)], changes <= Self.idle else { throw .aborted(.unexpectedMessage) }
             return .skipped(consumed: size)
         }
         guard var cipher else {
+            guard length <= Limits.maxPlaintextLength else { throw .aborted(.recordOverflow) }
             return .message(TLS.Record(type: record.contentType, content: record.fragment), consumed: size)
         }
         let opened = try cipher.open(record.fragment, type: record.contentType)
