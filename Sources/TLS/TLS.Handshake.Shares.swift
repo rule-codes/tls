@@ -1,5 +1,5 @@
 internal import IETF_RFC_7748
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 internal import NIST_FIPS_186
 internal import NIST_SP_800_56A
 
@@ -14,20 +14,20 @@ extension TLS.Handshake.Shares {
     typealias X25519 = IETF.RFC.`7748`.X25519
     typealias P256 = NIST.FIPS.`186`.ECDSA.P256
 
-    static let groups: [IETF.RFC.`8446`.Extension.NamedGroup] = [.x25519, .secp256r1]
+    static let groups: [IETF.RFC.`9846`.Extension.NamedGroup] = [.x25519, .secp256r1]
 
-    func entries() throws(TLS.Error) -> [IETF.RFC.`8446`.Extension.KeyShare.Entry] {
-        do throws(IETF.RFC.`8446`.Extension.KeyShare.Error) {
+    func entries() throws(TLS.Error) -> [IETF.RFC.`9846`.Extension.KeyShare.Entry] {
+        do throws(IETF.RFC.`9846`.Extension.KeyShare.Error) {
             return [
-                try IETF.RFC.`8446`.Extension.KeyShare.Entry(group: .x25519, keyExchange: TLS.Suite.bytes(X25519.publicKey(for: x25519))),
-                try IETF.RFC.`8446`.Extension.KeyShare.Entry(group: .secp256r1, keyExchange: TLS.Suite.bytes(p256.publicKey.uncompressed)),
+                try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: .x25519, keyExchange: TLS.Suite.bytes(X25519.publicKey(for: x25519))),
+                try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: .secp256r1, keyExchange: TLS.Suite.bytes(p256.publicKey.uncompressed)),
             ]
         } catch {
             throw .aborted(.internalError)
         }
     }
 
-    func secret(with share: IETF.RFC.`8446`.Extension.KeyShare.Entry) throws(TLS.Error) -> [UInt8] {
+    func secret(with share: IETF.RFC.`9846`.Extension.KeyShare.Entry) throws(TLS.Error) -> [UInt8] {
         let octets = TLS.Suite.octets(share.keyExchange)
         switch share.group {
         case .x25519:

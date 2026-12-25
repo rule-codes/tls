@@ -1,14 +1,14 @@
 import IETF_RFC_1123
 import IETF_RFC_7468
 import IETF_RFC_7627
-import IETF_RFC_8446
+import IETF_RFC_9846
 import Testing
 
 @testable import TLS
 
 @Suite struct `TLS.Handshake Tests` {
-    typealias Hello = IETF.RFC.`8446`.Handshake.ServerHello
-    typealias Extension = IETF.RFC.`8446`.Extension
+    typealias Hello = IETF.RFC.`9846`.Handshake.ServerHello
+    typealias Extension = IETF.RFC.`9846`.Extension
 
     static let session = [UInt8](0x20...0x3F).map { Byte($0) }
 
@@ -24,9 +24,9 @@ import Testing
     }
 
     static func hello(
-        version: IETF.RFC.`8446`.ProtocolVersion = .tls1_2,
+        version: IETF.RFC.`9846`.ProtocolVersion = .tls1_2,
         echo: [Byte],
-        suite: IETF.RFC.`8446`.CipherSuite = .aes128GcmSha256,
+        suite: IETF.RFC.`9846`.CipherSuite = .aes128GcmSha256,
         _ extensions: [Extension.Data]
     ) throws -> Hello {
         try Hello(
@@ -50,7 +50,7 @@ import Testing
 
     @Test func `a TLS 1.2 server that echoes the session identifier claims a session that is not there`() throws {
         var handshake = try Self.handshake()
-        let suite = IETF.RFC.`8446`.CipherSuite(rawValue: 0xC02B)
+        let suite = IETF.RFC.`9846`.CipherSuite(rawValue: 0xC02B)
         let secret = try IETF.RFC.`7627`.Extension().extensionData
         #expect(throws: TLS.Error.aborted(.illegalParameter)) {
             try handshake.serverHello(Self.hello(echo: Self.session, suite: suite, [secret]).message)
@@ -60,7 +60,7 @@ import Testing
 
     @Test func `a server hello of another legacy version is refused`() throws {
         var handshake = try Self.handshake()
-        let version = IETF.RFC.`8446`.ProtocolVersion(rawValue: 0x1234)
+        let version = IETF.RFC.`9846`.ProtocolVersion(rawValue: 0x1234)
         #expect(throws: TLS.Error.aborted(.protocolVersion)) {
             try handshake.serverHello(Self.hello(version: version, echo: Self.session, [Self.modern()]).message)
         }
@@ -72,10 +72,10 @@ import Testing
         let refusal = TLS.Error.aborted(.unsupportedExtension)
         #expect(throws: refusal) { try handshake.serverHello(Self.hello(echo: Self.session, [Self.modern(), stray]).message) }
         #expect(throws: refusal) {
-            try handshake.encryptedExtensions(IETF.RFC.`8446`.Handshake.EncryptedExtensions(extensions: [stray]).message)
+            try handshake.encryptedExtensions(IETF.RFC.`9846`.Handshake.EncryptedExtensions(extensions: [stray]).message)
         }
-        let entry = try IETF.RFC.`8446`.Handshake.Certificate.Entry(certificateData: [Byte(1 as UInt8)], extensions: [stray])
-        let list = try IETF.RFC.`8446`.Handshake.Certificate(certificateRequestContext: [], certificateList: [entry])
+        let entry = try IETF.RFC.`9846`.Handshake.Certificate.Entry(certificateData: [Byte(1 as UInt8)], extensions: [stray])
+        let list = try IETF.RFC.`9846`.Handshake.Certificate(certificateRequestContext: [], certificateList: [entry])
         #expect(throws: refusal) { try handshake.certificate(list.message) }
     }
 
@@ -97,7 +97,7 @@ import Testing
     @Test func `a TLS 1.2 server may name its groups`() throws {
         let handshake = try Self.handshake()
         let groups = try Extension.SupportedGroups(namedGroupList: [.x25519]).extensionData
-        let suite = IETF.RFC.`8446`.CipherSuite(rawValue: 0xC02B)
+        let suite = IETF.RFC.`9846`.CipherSuite(rawValue: 0xC02B)
         let hello = try Self.hello(echo: [], suite: suite, [IETF.RFC.`7627`.Extension().extensionData, groups])
         #expect(throws: Never.self) { try handshake.legacy(hello) }
     }
@@ -114,9 +114,9 @@ extension `TLS.Handshake Tests` {
     static let cookie = [Byte](repeating: Byte(0x43 as UInt8), count: 6)
 
     static func request(
-        suite: IETF.RFC.`8446`.CipherSuite = .aes128GcmSha256,
+        suite: IETF.RFC.`9846`.CipherSuite = .aes128GcmSha256,
         _ extensions: [Extension.Data]
-    ) throws -> IETF.RFC.`8446`.Handshake.Message {
+    ) throws -> IETF.RFC.`9846`.Handshake.Message {
         try Hello(
             legacyVersion: .tls1_2,
             random: Hello.helloRetryRequestRandom,
@@ -126,7 +126,7 @@ extension `TLS.Handshake Tests` {
         ).message
     }
 
-    static func answer(to request: IETF.RFC.`8446`.Handshake.Message) throws -> [Byte] {
+    static func answer(to request: IETF.RFC.`9846`.Handshake.Message) throws -> [Byte] {
         var handshake = try handshake()
         let shares = try handshake.shares()
         return try handshake.retry(after: request, shares: shares)
@@ -137,14 +137,14 @@ extension `TLS.Handshake Tests` {
         let shares = try handshake.shares()
         let request = try Self.request([Self.modern(), Extension.Cookie(cookie: Self.cookie).extensionData])
         let second = try handshake.retry(after: request, shares: shares)
-        let hello = try IETF.RFC.`8446`.Handshake.ClientHello(binary: second.dropFirst(4))
+        let hello = try IETF.RFC.`9846`.Handshake.ClientHello(binary: second.dropFirst(4))
         #expect(hello.random == Self.session)
         #expect(hello.legacySessionID == Self.session)
         let echoed = try #require(hello.extensions.first { $0.type == .cookie })
         #expect(try Extension.Cookie(binary: echoed.data).cookie == Self.cookie)
         #expect(throws: TLS.Error.aborted(.unexpectedMessage)) { try handshake.serverHello(request) }
         #expect(throws: TLS.Error.aborted(.illegalParameter)) {
-            try handshake.serverHello(Self.hello(echo: [], suite: IETF.RFC.`8446`.CipherSuite(rawValue: 0xC02B), []).message)
+            try handshake.serverHello(Self.hello(echo: [], suite: IETF.RFC.`9846`.CipherSuite(rawValue: 0xC02B), []).message)
         }
     }
 
@@ -156,8 +156,8 @@ extension `TLS.Handshake Tests` {
         let shares = try handshake.shares()
         let request = try Self.request([Self.modern(), Extension.Cookie(cookie: Self.cookie).extensionData])
         let second = try handshake.retry(after: request, shares: shares)
-        var expected = IETF.RFC.`8446`.KeySchedule.Transcript()
-        expected.append(try IETF.RFC.`8446`.Handshake.Message(type: .messageHash, body: hash))
+        var expected = IETF.RFC.`9846`.KeySchedule.Transcript()
+        expected.append(try IETF.RFC.`9846`.Handshake.Message(type: .messageHash, body: hash))
         expected.append(request)
         expected.append(second)
         #expect(handshake.transcript == expected)
@@ -176,7 +176,7 @@ extension `TLS.Handshake Tests` {
         let cookie = try Extension.Cookie(cookie: Self.cookie).extensionData
         let empty = try Extension.Data(type: .cookie, data: [Byte(0), Byte(0)])
         let unknown = try Extension.Data(type: .padding, data: [])
-        let suite = IETF.RFC.`8446`.CipherSuite(rawValue: 0x1303)
+        let suite = IETF.RFC.`9846`.CipherSuite(rawValue: 0x1303)
         #expect(throws: TLS.Error.aborted(.illegalParameter)) { try Self.answer(to: Self.request(suite: suite, [Self.modern(), cookie])) }
         #expect(throws: TLS.Error.aborted(.illegalParameter)) { try Self.answer(to: Self.request([Self.modern(), cookie, cookie])) }
         #expect(throws: TLS.Error.aborted(.decodeError)) { try Self.answer(to: Self.request([Self.modern(), empty])) }

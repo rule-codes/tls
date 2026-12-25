@@ -2,14 +2,14 @@ internal import IETF_RFC_2104
 internal import IETF_RFC_5246
 internal import IETF_RFC_5289
 internal import IETF_RFC_5869
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 
 extension TLS {
     enum Suite {}
 }
 
 extension TLS.Suite {
-    static let identifier: IETF.RFC.`8446`.CipherSuite = .aes128GcmSha256
+    static let identifier: IETF.RFC.`9846`.CipherSuite = .aes128GcmSha256
 
     static let keyLength: UInt16 = 16
 
@@ -19,7 +19,7 @@ extension TLS.Suite {
 
     static let hkdf = IETF.RFC.`5869`.HKDF(.sha256)
 
-    static let witness = IETF.RFC.`8446`.KeySchedule.Witness(
+    static let witness = IETF.RFC.`9846`.KeySchedule.Witness(
         hashLength: 32,
         hash: { bytes in TLS.Suite.bytes(IETF.RFC.`2104`.Hash.sha256(TLS.Suite.octets(bytes))) },
         extract: { salt, ikm in

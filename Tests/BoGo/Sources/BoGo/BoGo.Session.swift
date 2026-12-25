@@ -3,7 +3,7 @@ internal import IETF_RFC_1123
 internal import IETF_RFC_4291
 internal import IETF_RFC_768
 internal import IETF_RFC_791
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 internal import IETF_RFC_9525
 internal import Socket
 internal import Socket_Event

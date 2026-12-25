@@ -4,8 +4,8 @@ import IETF_RFC_5289
 import IETF_RFC_5746
 import IETF_RFC_7301
 import IETF_RFC_7627
-import IETF_RFC_8446
 import IETF_RFC_9525
+import IETF_RFC_9846
 import Stream
 import Stream_Test_Support
 import Testing
@@ -48,8 +48,8 @@ extension TLS.Client.Test.`TLS 1.2` {
         return try TLS.Cipher(key: block.serverWriteKey, salt: block.serverWriteIV)
     }
 
-    static func refusal(_ hello: IETF.RFC.`8446`.Handshake.ServerHello) async throws -> (error: TLS.Error?, sent: [UInt8]) {
-        let record = try IETF.RFC.`8446`.Record(contentType: .handshake, fragment: hello.message.bytes)
+    static func refusal(_ hello: IETF.RFC.`9846`.Handshake.ServerHello) async throws -> (error: TLS.Error?, sent: [UInt8]) {
+        let record = try IETF.RFC.`9846`.Record(contentType: .handshake, fragment: hello.message.bytes)
         let session = Session(client: "", server: hex(record.bytes.map(\.underlying)))
         let ends = Stream.Memory.pair(capacity: 65_536)
         var server = ends.second
@@ -65,10 +65,10 @@ extension TLS.Client.Test.`TLS 1.2` {
         return (refusal, await served)
     }
 
-    static func hello(suite: UInt16 = 0xC02B, ending tail: [UInt8] = []) throws -> IETF.RFC.`8446`.Handshake.ServerHello {
-        try IETF.RFC.`8446`.Handshake.ServerHello(
+    static func hello(suite: UInt16 = 0xC02B, ending tail: [UInt8] = []) throws -> IETF.RFC.`9846`.Handshake.ServerHello {
+        try IETF.RFC.`9846`.Handshake.ServerHello(
             random: ([UInt8](repeating: 0x5A, count: 32 - tail.count) + tail).map { Byte($0) },
-            cipherSuite: IETF.RFC.`8446`.CipherSuite(rawValue: suite),
+            cipherSuite: IETF.RFC.`9846`.CipherSuite(rawValue: suite),
             extensions: [
                 try IETF.RFC.`7627`.Extension().extensionData,
                 try IETF.RFC.`5746`.Extension.initial.extensionData,

@@ -4,7 +4,7 @@ internal import IETF_RFC_5280
 internal import IETF_RFC_5480
 internal import IETF_RFC_5758
 internal import IETF_RFC_8017
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 internal import ISO_8824_1
 internal import ISO_8825_1
 internal import NIST_FIPS_180
@@ -15,7 +15,7 @@ extension TLS {
 }
 
 extension TLS.Signature {
-    static let schemes: [IETF.RFC.`8446`.Extension.SignatureScheme] = [
+    static let schemes: [IETF.RFC.`9846`.Extension.SignatureScheme] = [
         .ecdsaSecp256r1Sha256,
         .ecdsaSecp384r1Sha384,
         .rsaPssRsaeSha256,
@@ -25,14 +25,14 @@ extension TLS.Signature {
         .rsaPkcs1Sha512,
     ]
 
-    static let handshake: [IETF.RFC.`8446`.Extension.SignatureScheme] = [
+    static let handshake: [IETF.RFC.`9846`.Extension.SignatureScheme] = [
         .ecdsaSecp256r1Sha256,
         .ecdsaSecp384r1Sha384,
         .rsaPssRsaeSha256,
         .rsaPssRsaeSha384,
     ]
 
-    static let exchange: [IETF.RFC.`8446`.Extension.SignatureScheme] =
+    static let exchange: [IETF.RFC.`9846`.Extension.SignatureScheme] =
         handshake + [
             .rsaPkcs1Sha256,
             .rsaPkcs1Sha384,
@@ -70,7 +70,7 @@ extension TLS.Signature {
     static func verify(
         _ signature: [UInt8],
         of content: [UInt8],
-        scheme: IETF.RFC.`8446`.Extension.SignatureScheme,
+        scheme: IETF.RFC.`9846`.Extension.SignatureScheme,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
     ) -> Bool {
         do throws(Failure) {
@@ -83,7 +83,7 @@ extension TLS.Signature {
     static func verify(
         legacy signature: [UInt8],
         of content: [UInt8],
-        scheme: IETF.RFC.`8446`.Extension.SignatureScheme,
+        scheme: IETF.RFC.`9846`.Extension.SignatureScheme,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
     ) -> Bool {
         let hash: IETF.RFC.`5758`.Signature
@@ -238,7 +238,7 @@ extension TLS.Signature {
     static func check(
         _ signature: [UInt8],
         of content: [UInt8],
-        scheme: IETF.RFC.`8446`.Extension.SignatureScheme,
+        scheme: IETF.RFC.`9846`.Extension.SignatureScheme,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
     ) throws(Failure) -> Bool {
         switch scheme {

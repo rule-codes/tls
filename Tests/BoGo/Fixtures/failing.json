@@ -175,7 +175,7 @@
     "TrailingMessageData-NewSessionTicket-TLS",
     "WrongMessageType-NewSessionTicket-TLS"
   ],
-  "The client sets the record version of its first message to TLS 1.2, which RFC 8446 section 5.1 allows.": [
+  "The client sets the record version of its first message to TLS 1.2, which RFC 9846 section 5.1 allows.": [
     "VersionNegotiation-Client-TLS13-TLS1-TLS",
     "VersionNegotiation-Client-TLS13-TLS11-TLS",
     "VersionNegotiation-Client-TLS13-TLS12-TLS",

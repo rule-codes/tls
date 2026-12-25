@@ -1,6 +1,6 @@
 import IETF_RFC_1123
 import IETF_RFC_7301
-import IETF_RFC_8446
+import IETF_RFC_9846
 import Stream
 import Stream_Test_Support
 import TLS
@@ -64,7 +64,7 @@ extension TLS.Client.Identity.Test.`Edge Case` {
             _ = try await stream.reader.octets()
         } throws: { error in
             guard case TLS.Failure<Stream.Memory.Failure>.right(.alert(let description)) = error else { return false }
-            return description == IETF.RFC.`8446`.Alert.Description.certificateRequired
+            return description == IETF.RFC.`9846`.Alert.Description.certificateRequired
         }
         await stream.close()
         #expect(await served == TLS.Fixture.Session.octets(session.client))

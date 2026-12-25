@@ -1,8 +1,8 @@
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 
 extension TLS {
     struct Record: Sendable {
-        let type: IETF.RFC.`8446`.ContentType
+        let type: IETF.RFC.`9846`.ContentType
         let content: [Byte]
     }
 }

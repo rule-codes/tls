@@ -5,7 +5,7 @@ internal import IETF_RFC_5746
 internal import IETF_RFC_7301
 internal import IETF_RFC_7627
 internal import IETF_RFC_8422
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 internal import Stream
 
 extension TLS.Handshake.Legacy {

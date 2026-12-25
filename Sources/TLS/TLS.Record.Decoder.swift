@@ -1,4 +1,4 @@
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 internal import Stream
 
 extension TLS.Record {
@@ -11,7 +11,7 @@ extension TLS.Record {
 }
 
 extension TLS.Record.Decoder {
-    typealias Limits = IETF.RFC.`8446`.Record.Limits
+    typealias Limits = IETF.RFC.`9846`.Record.Limits
 
     static let idle = 32
 
@@ -25,9 +25,9 @@ extension TLS.Record.Decoder: Stream.Decoder {
         guard length <= Limits.maxCiphertextLength else { throw .aborted(.recordOverflow) }
         let size = Limits.headerSize + length
         guard input.count >= size else { return .more(consumed: 0) }
-        let record: IETF.RFC.`8446`.Record
-        do throws(IETF.RFC.`8446`.Record.Error) {
-            record = try IETF.RFC.`8446`.Record(binary: (0..<size).map { input[$0] })
+        let record: IETF.RFC.`9846`.Record
+        do throws(IETF.RFC.`9846`.Record.Error) {
+            record = try IETF.RFC.`9846`.Record(binary: (0..<size).map { input[$0] })
         } catch {
             throw .aborted(.decodeError)
         }

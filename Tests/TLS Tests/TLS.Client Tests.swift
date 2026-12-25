@@ -2,8 +2,8 @@ import Byte
 import IETF_RFC_1123
 import IETF_RFC_7301
 import IETF_RFC_791
-import IETF_RFC_8446
 import IETF_RFC_9525
+import IETF_RFC_9846
 import NIST_FIPS_186
 import Random
 import Stream
@@ -191,7 +191,7 @@ extension TLS.Client.Test {
         }
     }
 
-    static func hello(of client: TLS.Client) async throws -> IETF.RFC.`8446`.Handshake.ClientHello {
+    static func hello(of client: TLS.Client) async throws -> IETF.RFC.`9846`.Handshake.ClientHello {
         let ends = Stream.Memory.pair(capacity: 65_536)
         var server = ends.second
         async let first = refuse(on: &server)
@@ -199,7 +199,7 @@ extension TLS.Client.Test {
             _ = try await client.connect(ends.first, to: .dns(IETF.RFC.`1123`.Domain("server.test")))
         } catch {}
         let record = await first
-        return try IETF.RFC.`8446`.Handshake.ClientHello(binary: record[9...].map { Byte($0) })
+        return try IETF.RFC.`9846`.Handshake.ClientHello(binary: record[9...].map { Byte($0) })
     }
 
     static func refuse(on stream: inout Stream.Memory.Duplex) async -> [UInt8] {
@@ -230,7 +230,7 @@ extension TLS.Client.Test.`Edge Case` {
         )
         let hello = try await TLS.Client.Test.hello(of: client)
         let data = try #require(hello.extensions.first { $0.type == .keyShare })
-        let shares = try IETF.RFC.`8446`.Extension.KeyShare.ClientHello(binary: data.data).clientShares
+        let shares = try IETF.RFC.`9846`.Extension.KeyShare.ClientHello(binary: data.data).clientShares
         #expect(shares.map(\.group) == [.x25519, .secp256r1])
         let key = try NIST.FIPS.`186`.ECDSA.P256.PrivateKey(rawRepresentation: scalar)
         #expect(shares[1].keyExchange.map(\.underlying) == key.publicKey.uncompressed)

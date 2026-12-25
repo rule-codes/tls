@@ -1,12 +1,12 @@
 internal import Cardinal
 internal import IETF_RFC_5246
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 public import Stream
 
 extension TLS {
     public struct Reader<Below: Stream.Reader & ~Copyable>: ~Copyable where Below.End == Void {
         var records: Stream.Messages<Below, TLS.Record.Decoder>
-        var messages = IETF.RFC.`8446`.Handshake.Reader(maximumBodyLength: 131_072)
+        var messages = IETF.RFC.`9846`.Handshake.Reader(maximumBodyLength: 131_072)
         var idle = 0
         var rest: ArraySlice<Byte> = []
         var state = State.open
@@ -45,7 +45,7 @@ extension TLS.Reader: Stream.Reader where Below: ~Copyable {
 }
 
 extension TLS.Reader where Below: ~Copyable {
-    mutating func message() async throws(TLS.Failure<Below.Failure>) -> IETF.RFC.`8446`.Handshake.Message {
+    mutating func message() async throws(TLS.Failure<Below.Failure>) -> IETF.RFC.`9846`.Handshake.Message {
         while true {
             do throws(TLS.Error) {
                 if let message = try nextMessage() { return message }
@@ -109,15 +109,15 @@ extension TLS.Reader where Below: ~Copyable {
     }
 
     private static func alert(_ content: [Byte]) -> TLS.Error {
-        do throws(IETF.RFC.`8446`.Alert.Error) {
-            return .alert(try IETF.RFC.`8446`.Alert(binary: content).alertDescription)
+        do throws(IETF.RFC.`9846`.Alert.Error) {
+            return .alert(try IETF.RFC.`9846`.Alert(binary: content).alertDescription)
         } catch {
             return .aborted(.decodeError)
         }
     }
 
-    private mutating func nextMessage() throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.Message? {
-        do throws(IETF.RFC.`8446`.Handshake.Message.Error) { return try messages.next() } catch {
+    private mutating func nextMessage() throws(TLS.Error) -> IETF.RFC.`9846`.Handshake.Message? {
+        do throws(IETF.RFC.`9846`.Handshake.Message.Error) { return try messages.next() } catch {
             guard case .bodyTooLong = error else { throw .aborted(.decodeError) }
             throw .aborted(.illegalParameter)
         }
@@ -144,7 +144,7 @@ extension TLS.Reader where Below: ~Copyable {
         }
     }
 
-    private mutating func follow(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) {
+    private mutating func follow(_ message: IETF.RFC.`9846`.Handshake.Message) throws(TLS.Error) {
         if case .tls1_2 = records.decoder.cipher?.form {
             guard message.type == IETF.RFC.`5246`.Handshake.HelloRequest.handshakeType else { throw .aborted(.unexpectedMessage) }
             throw .aborted(IETF.RFC.`5246`.Alert.noRenegotiation)
@@ -154,9 +154,9 @@ extension TLS.Reader where Below: ~Copyable {
             return
 
         case .keyUpdate:
-            let update: IETF.RFC.`8446`.Handshake.KeyUpdate
-            do throws(IETF.RFC.`8446`.Handshake.KeyUpdate.Error) {
-                update = try IETF.RFC.`8446`.Handshake.KeyUpdate(binary: message.body)
+            let update: IETF.RFC.`9846`.Handshake.KeyUpdate
+            do throws(IETF.RFC.`9846`.Handshake.KeyUpdate.Error) {
+                update = try IETF.RFC.`9846`.Handshake.KeyUpdate(binary: message.body)
             } catch {
                 throw .aborted(.decodeError)
             }

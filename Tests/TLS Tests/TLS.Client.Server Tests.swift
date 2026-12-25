@@ -1,6 +1,6 @@
 #if os(Linux)
     import IETF_RFC_7301
-    import IETF_RFC_8446
+    import IETF_RFC_9846
     import Byte
     import TLS
     import Testing
@@ -10,17 +10,17 @@
     }
 
     extension TLS.Client.Test.Server {
-        static func group(_ server: [UInt8]) throws -> IETF.RFC.`8446`.Extension.NamedGroup {
+        static func group(_ server: [UInt8]) throws -> IETF.RFC.`9846`.Extension.NamedGroup {
             let length = Int(server[3]) << 8 | Int(server[4])
-            let hello = try IETF.RFC.`8446`.Handshake.ServerHello(binary: server[9..<(5 + length)].map { Byte($0) })
+            let hello = try IETF.RFC.`9846`.Handshake.ServerHello(binary: server[9..<(5 + length)].map { Byte($0) })
             let share = try #require(hello.extensions.first { $0.type == .keyShare })
-            return try IETF.RFC.`8446`.Extension.KeyShare.ServerHello(binary: share.data).serverShare.group
+            return try IETF.RFC.`9846`.Extension.KeyShare.ServerHello(binary: share.data).serverShare.group
         }
 
-        @Test(arguments: [("X25519", IETF.RFC.`8446`.Extension.NamedGroup.x25519), ("P-256", .secp256r1)])
+        @Test(arguments: [("X25519", IETF.RFC.`9846`.Extension.NamedGroup.x25519), ("P-256", .secp256r1)])
         func `A handshake with openssl s_server completes with the group the server picks`(
             _ groups: Swift.String,
-            _ group: IETF.RFC.`8446`.Extension.NamedGroup
+            _ group: IETF.RFC.`9846`.Extension.NamedGroup
         ) async throws {
             var server = TLS.Fixture.Server(chain: [TLS.Fixture.leaf, TLS.Fixture.intermediate], key: TLS.Fixture.leafKey)
             server.groups = groups

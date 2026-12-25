@@ -1,4 +1,4 @@
-import IETF_RFC_8446
+import IETF_RFC_9846
 import NIST_SP_800_38D
 import Stream
 import Stream_Test_Support
@@ -70,7 +70,7 @@ import Testing
 
     @Test func `a requested key update is answered before the next data`() async throws {
         var pair = try Self.pair()
-        let request = IETF.RFC.`8446`.Handshake.KeyUpdate(requestUpdate: .updateRequested).message.bytes
+        let request = IETF.RFC.`9846`.Handshake.KeyUpdate(requestUpdate: .updateRequested).message.bytes
         for _ in 0..<2 {
             try await pair.first.writer.send(request)
             pair.first.writer.cipher = try pair.first.writer.cipher?.next()
@@ -126,7 +126,7 @@ extension `TLS.Connection Tests` {
     }
 
     static func update(_ mode: UInt8) throws -> [UInt8] {
-        IETF.RFC.`8446`.Handshake.KeyUpdate(requestUpdate: .init(rawValue: mode)).message.bytes.map(\.underlying)
+        IETF.RFC.`9846`.Handshake.KeyUpdate(requestUpdate: .init(rawValue: mode)).message.bytes.map(\.underlying)
     }
 
     @Test(arguments: [(32, true), (33, false)]) func `a limited number of records may pass without data`(count: Int, isRead: Bool) async throws {
@@ -189,8 +189,8 @@ extension `TLS.Connection Tests` {
         let cipher = try Self.cipher(1)
         guard case .tls1_3(let iv, _) = cipher.form else { return }
         let inner = [UInt8](repeating: 0, count: 16_385) + [23]
-        let header = try IETF.RFC.`8446`.Record.Protection.additionalData(length: Cardinal(UInt(inner.count + 16)))
-        let nonce = try IETF.RFC.`8446`.Record.Protection.nonce(writeIV: iv, sequenceNumber: 0)
+        let header = try IETF.RFC.`9846`.Record.Protection.additionalData(length: Cardinal(UInt(inner.count + 16)))
+        let nonce = try IETF.RFC.`9846`.Record.Protection.nonce(writeIV: iv, sequenceNumber: 0)
         let box = try cipher.gcm.encrypt(inner, initializationVector: TLS.Suite.octets(nonce), authenticating: TLS.Suite.octets(header))
         let ends = Stream.Memory.pair(capacity: 65_536)
         var reader = Reader(ends.first.reader, cipher: cipher, link: TLS.Link())

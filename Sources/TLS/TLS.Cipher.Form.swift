@@ -1,6 +1,6 @@
 internal import Cardinal
 internal import IETF_RFC_5288
-internal import IETF_RFC_8446
+internal import IETF_RFC_9846
 internal import NIST_FIPS_197
 internal import NIST_SP_800_38D
 

@@ -1,13 +1,13 @@
 public import Either
-public import IETF_RFC_8446
+public import IETF_RFC_9846
 public import Random
 
 extension TLS {
     public enum Error: Swift.Error {
         case random(Random.Error)
         case cut
-        case alert(IETF.RFC.`8446`.Alert.Description)
-        case aborted(IETF.RFC.`8446`.Alert.Description)
+        case alert(IETF.RFC.`9846`.Alert.Description)
+        case aborted(IETF.RFC.`9846`.Alert.Description)
         case certificate(TLS.Trust.Error)
     }
 
@@ -15,7 +15,7 @@ extension TLS {
 }
 
 extension TLS.Error {
-    var alert: IETF.RFC.`8446`.Alert.Description? {
+    var alert: IETF.RFC.`9846`.Alert.Description? {
         switch self {
         case .aborted(let description): description
 

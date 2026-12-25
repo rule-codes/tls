@@ -4,7 +4,7 @@
     import IETF_RFC_1123
     import IETF_RFC_7301
     import IETF_RFC_7468
-    import IETF_RFC_8446
+    import IETF_RFC_9846
     import IETF_RFC_9525
     import IO
     import Process
@@ -48,7 +48,7 @@
             var reply: [UInt8] = []
             var negotiated: IETF.RFC.`7301`.ProtocolIdentifier?
             var failure: Swift.String?
-            var refusal: IETF.RFC.`8446`.Alert.Description?
+            var refusal: IETF.RFC.`9846`.Alert.Description?
             var primary: Swift.String = ""
         }
 
