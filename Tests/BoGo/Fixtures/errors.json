@@ -10,6 +10,7 @@
     ":DECRYPTION_FAILED_OR_BAD_RECORD_MAC:": ["[aborted 20]"],
     ":DIGEST_CHECK_FAILED:": ["[aborted 51]"],
     ":DUPLICATE_EXTENSION:": ["[aborted 47]"],
+    ":EMPTY_HELLO_RETRY_REQUEST:": ["[aborted 47]"],
     ":ENCRYPTED_LENGTH_TOO_LONG:": ["[aborted 22]"],
     ":ERROR_PARSING_EXTENSION:": ["[aborted 47]", "[aborted 50]"],
     ":EXCESSIVE_MESSAGE_SIZE:": ["[aborted 47]"],

@@ -80,6 +80,26 @@ extension TLS.Signature {
         }
     }
 
+    static func verify(
+        legacy signature: [UInt8],
+        of content: [UInt8],
+        scheme: IETF.RFC.`8446`.Extension.SignatureScheme,
+        key: IETF.RFC.`5280`.SubjectPublicKeyInfo
+    ) -> Bool {
+        let hash: IETF.RFC.`5758`.Signature
+        switch scheme {
+        case .ecdsaSecp256r1Sha256: hash = .ecdsaWithSHA256
+        case .ecdsaSecp384r1Sha384: hash = .ecdsaWithSHA384
+        default: return verify(signature, of: content, scheme: scheme, key: key)
+        }
+        guard let digest = digest(content, hash: hash) else { return false }
+        do throws(Failure) {
+            return try ecdsa(signature, digest: digest, key: key)
+        } catch {
+            return false
+        }
+    }
+
     static func check(
         _ certificate: IETF.RFC.`5280`.Certificate,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo

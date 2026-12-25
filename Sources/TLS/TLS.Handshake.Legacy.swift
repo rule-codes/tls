@@ -28,6 +28,8 @@ extension TLS.Handshake.Legacy {
     ]
 
     static let ecdsa: [IETF.RFC.`8446`.Extension.SignatureScheme] = [.ecdsaSecp256r1Sha256, .ecdsaSecp384r1Sha384]
+
+    static let ecdsaSign = IETF.RFC.`5246`.ClientCertificateType(rawValue: Byte(64))
 }
 
 extension TLS.Handshake {
@@ -48,10 +50,9 @@ extension TLS.Handshake {
         let exchange = try await reader.message()
         let params = try Failure.lifting { () throws(TLS.Error) in try serverKeyExchange(exchange, legacy: legacy, key: leaf) }
         var message = try await reader.message()
-        var requested = false
+        var requested: IETF.RFC.`5246`.Handshake.CertificateRequest?
         if message.type == .certificateRequest {
-            try Failure.lifting { () throws(TLS.Error) in try legacyCertificateRequest(message) }
-            requested = true
+            requested = try Failure.lifting { () throws(TLS.Error) in try legacyCertificateRequest(message) }
             message = try await reader.message()
         }
         let keys = try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
@@ -150,7 +151,7 @@ extension TLS.Handshake {
         let content = exchange.signedContent(clientRandom: legacy.client, serverRandom: legacy.server)
         guard
             TLS.Signature.verify(
-                TLS.Suite.octets(exchange.signed.signature),
+                legacy: TLS.Suite.octets(exchange.signed.signature),
                 of: TLS.Suite.octets(content),
                 scheme: scheme,
                 key: key
@@ -160,13 +161,24 @@ extension TLS.Handshake {
         return exchange.params
     }
 
-    mutating func legacyCertificateRequest(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) {
+    mutating func legacyCertificateRequest(
+        _ message: IETF.RFC.`8446`.Handshake.Message
+    ) throws(TLS.Error) -> IETF.RFC.`5246`.Handshake.CertificateRequest {
+        let request: IETF.RFC.`5246`.Handshake.CertificateRequest
         do throws(IETF.RFC.`5246`.Handshake.CertificateRequest.Error) {
-            _ = try IETF.RFC.`5246`.Handshake.CertificateRequest(binary: message.body)
+            request = try IETF.RFC.`5246`.Handshake.CertificateRequest(binary: message.body)
         } catch {
             throw .aborted(.decodeError)
         }
         transcript.append(message)
+        return request
+    }
+
+    func identity(for request: IETF.RFC.`5246`.Handshake.CertificateRequest) -> TLS.Client.Identity? {
+        guard request.certificateTypes.contains(Legacy.ecdsaSign),
+            request.supportedSignatureAlgorithms.contains(.ecdsaSecp256r1Sha256)
+        else { return nil }
+        return client.identity
     }
 
     mutating func serverHelloDone(_ message: IETF.RFC.`8446`.Handshake.Message) throws(TLS.Error) {
@@ -183,7 +195,7 @@ extension TLS.Handshake {
         _ legacy: Legacy,
         params: IETF.RFC.`8422`.ServerECDHParams,
         shares: Shares,
-        requested: Bool
+        requested: IETF.RFC.`5246`.Handshake.CertificateRequest?
     ) throws(TLS.Error) -> Legacy.Keys {
         let server: IETF.RFC.`8446`.Extension.KeyShare.Entry
         do throws(IETF.RFC.`8446`.Extension.KeyShare.Error) {
@@ -196,11 +208,14 @@ extension TLS.Handshake {
             throw .aborted(.internalError)
         }
         var messages: [[Byte]] = []
+        let identity = requested.flatMap { identity(for: $0) }
         do {
-            if requested {
-                let empty = try IETF.RFC.`5246`.Handshake.Certificate(certificates: []).message
-                transcript.append(empty)
-                messages.append(empty.bytes)
+            if requested != nil {
+                let certificate = try IETF.RFC.`5246`.Handshake.Certificate(
+                    certificates: (identity?.certificates ?? []).map(TLS.Suite.bytes)
+                ).message
+                transcript.append(certificate)
+                messages.append(certificate.bytes)
             }
             let exchange = try IETF.RFC.`8422`.Handshake.ClientKeyExchange(point: point).message
             transcript.append(exchange)
@@ -213,6 +228,7 @@ extension TLS.Handshake {
             sessionHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )
+        if let identity { messages.append(try certificateVerify(by: identity)) }
         let block = primary.keyBlock(
             serverRandom: legacy.server,
             clientRandom: legacy.client,
@@ -225,6 +241,20 @@ extension TLS.Handshake {
             client: try TLS.Cipher(key: block.clientWriteKey, salt: block.clientWriteIV),
             server: try TLS.Cipher(key: block.serverWriteKey, salt: block.serverWriteIV)
         )
+    }
+
+    mutating func certificateVerify(by identity: TLS.Client.Identity) throws(TLS.Error) -> [Byte] {
+        do {
+            let signature = try TLS.Signature.sign(TLS.Suite.octets(transcript.messages), key: identity.key)
+            let verify = try IETF.RFC.`8446`.Handshake.CertificateVerify(
+                algorithm: .ecdsaSecp256r1Sha256,
+                signature: TLS.Suite.bytes(signature)
+            )
+            transcript.append(verify.message)
+            return verify.message.bytes
+        } catch {
+            throw .aborted(.internalError)
+        }
     }
 
     mutating func finished(

@@ -109,3 +109,90 @@ import Testing
         #expect(throws: Never.self) { try handshake.key(of: [octets(TLS.Fixture.leaf)]) }
     }
 }
+
+extension `TLS.Handshake Tests` {
+    static let cookie = [Byte](repeating: Byte(0x43 as UInt8), count: 6)
+
+    static func request(
+        suite: IETF.RFC.`8446`.CipherSuite = .aes128GcmSha256,
+        _ extensions: [Extension.Data]
+    ) throws -> IETF.RFC.`8446`.Handshake.Message {
+        try Hello(
+            legacyVersion: .tls1_2,
+            random: Hello.helloRetryRequestRandom,
+            legacySessionIDEcho: session,
+            cipherSuite: suite,
+            extensions: extensions
+        ).message
+    }
+
+    static func answer(to request: IETF.RFC.`8446`.Handshake.Message) throws -> [Byte] {
+        var handshake = try handshake()
+        let shares = try handshake.shares()
+        return try handshake.retry(after: request, shares: shares)
+    }
+
+    @Test func `a request with a cookie is answered once, with the cookie`() throws {
+        var handshake = try Self.handshake()
+        let shares = try handshake.shares()
+        let request = try Self.request([Self.modern(), Extension.Cookie(cookie: Self.cookie).extensionData])
+        let second = try handshake.retry(after: request, shares: shares)
+        let hello = try IETF.RFC.`8446`.Handshake.ClientHello(binary: second.dropFirst(4))
+        #expect(hello.random == Self.session)
+        #expect(hello.legacySessionID == Self.session)
+        let echoed = try #require(hello.extensions.first { $0.type == .cookie })
+        #expect(try Extension.Cookie(binary: echoed.data).cookie == Self.cookie)
+        #expect(throws: TLS.Error.aborted(.unexpectedMessage)) { try handshake.serverHello(request) }
+        #expect(throws: TLS.Error.aborted(.illegalParameter)) {
+            try handshake.serverHello(Self.hello(echo: [], suite: IETF.RFC.`8446`.CipherSuite(rawValue: 0xC02B), []).message)
+        }
+    }
+
+    @Test func `after a request the transcript starts with the hash of the first ClientHello`() throws {
+        var handshake = try Self.handshake()
+        let first = [Byte](repeating: Byte(0x11 as UInt8), count: 40)
+        handshake.transcript.append(first)
+        let hash = handshake.transcript.hash(using: TLS.Suite.witness)
+        let shares = try handshake.shares()
+        let request = try Self.request([Self.modern(), Extension.Cookie(cookie: Self.cookie).extensionData])
+        let second = try handshake.retry(after: request, shares: shares)
+        var expected = IETF.RFC.`8446`.KeySchedule.Transcript()
+        expected.append(try IETF.RFC.`8446`.Handshake.Message(type: .messageHash, body: hash))
+        expected.append(request)
+        expected.append(second)
+        #expect(handshake.transcript == expected)
+    }
+
+    @Test func `a request that changes nothing, or names a group, is refused`() throws {
+        let cookie = try Extension.Cookie(cookie: Self.cookie).extensionData
+        let share = Extension.KeyShare.HelloRetryRequest(selectedGroup: .x25519).extensionData
+        let unoffered = Extension.KeyShare.HelloRetryRequest(selectedGroup: .secp384r1).extensionData
+        for extensions in [[Self.modern()], [Self.modern(), share], [Self.modern(), cookie, unoffered], [cookie]] {
+            #expect(throws: TLS.Error.aborted(.illegalParameter)) { try Self.answer(to: Self.request(extensions)) }
+        }
+    }
+
+    @Test func `a request with another suite, a cookie twice, an empty cookie or an unknown extension is refused`() throws {
+        let cookie = try Extension.Cookie(cookie: Self.cookie).extensionData
+        let empty = try Extension.Data(type: .cookie, data: [Byte(0), Byte(0)])
+        let unknown = try Extension.Data(type: .padding, data: [])
+        let suite = IETF.RFC.`8446`.CipherSuite(rawValue: 0x1303)
+        #expect(throws: TLS.Error.aborted(.illegalParameter)) { try Self.answer(to: Self.request(suite: suite, [Self.modern(), cookie])) }
+        #expect(throws: TLS.Error.aborted(.illegalParameter)) { try Self.answer(to: Self.request([Self.modern(), cookie, cookie])) }
+        #expect(throws: TLS.Error.aborted(.decodeError)) { try Self.answer(to: Self.request([Self.modern(), empty])) }
+        #expect(throws: TLS.Error.aborted(.unsupportedExtension)) { try Self.answer(to: Self.request([Self.modern(), cookie, unknown])) }
+    }
+
+    @Test func `a P-384 key that signs with SHA-256 is accepted in TLS 1.2 and not in TLS 1.3`() throws {
+        let message = [UInt8]("signed by a P-384 key with SHA-256".utf8)
+        let signature: [UInt8] = [
+            0x30, 0x66, 0x02, 0x31, 0x00, 0xcc, 0xcc, 0xc9, 0x8a, 0x09, 0x70, 0x54, 0x5b, 0x2e, 0x81, 0x99, 0x80, 0x5b, 0xe0, 0x9f, 0xe5, 0x7e, 0x95, 0xb8, 0x63, 0x49, 0x71, 0x52, 0x32, 0xcb, 0x9b,
+            0xb5, 0xf7, 0xf1, 0x4a, 0xcf, 0x20, 0x1e, 0x88, 0x34, 0xaa, 0x15, 0x76, 0x04, 0x08, 0x39, 0xa1, 0xd4, 0x61, 0x63, 0x0b, 0x6b, 0x85, 0x02, 0x31, 0x00, 0xd1, 0xa2, 0x92, 0x27, 0x7a, 0xe1,
+            0x66, 0x11, 0x1a, 0x94, 0x26, 0x3d, 0x0c, 0xfb, 0x33, 0x1c, 0xcc, 0x1e, 0x61, 0x10, 0xb9, 0xa6, 0x3f, 0xd3, 0x1c, 0x5a, 0x3d, 0x37, 0x78, 0x41, 0xea, 0x37, 0x11, 0xe0, 0x11, 0x45, 0x02,
+            0xe2, 0x96, 0xdf, 0xb8, 0x67, 0xdf, 0xc4, 0xfb, 0xe3, 0xcd, 0x80,
+        ]
+        let key = try TLS.Fixture.certificate(TLS.Fixture.p384Leaf).tbsCertificate.subjectPublicKeyInfo
+        #expect(TLS.Signature.verify(legacy: signature, of: message, scheme: .ecdsaSecp256r1Sha256, key: key))
+        #expect(!TLS.Signature.verify(signature, of: message, scheme: .ecdsaSecp256r1Sha256, key: key))
+    }
+}

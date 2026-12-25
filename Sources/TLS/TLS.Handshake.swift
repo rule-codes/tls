@@ -23,6 +23,7 @@ extension TLS {
         var clientRandom: [Byte] = []
         var session: [Byte] = []
         var offered: [IETF.RFC.`8446`.ExtensionType] = []
+        var retried = false
 
         init(client: TLS.Client, reference: IETF.RFC.`9525`.Reference) {
             self.client = client
@@ -43,7 +44,16 @@ extension TLS.Handshake {
         let shares = try Failure.lifting { () throws(TLS.Error) in try shares() }
         try await writer.send(try Failure.lifting { () throws(TLS.Error) in try hello(shares: shares) })
 
-        let first = try await reader.message()
+        var first = try await reader.message()
+        if Self.isRetry(first) {
+            let second = try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
+                guard pending == 0 else { throw .aborted(.unexpectedMessage) }
+                return try retry(after: first, shares: shares)
+            }
+            try await writer.send(IETF.RFC.`5246`.ChangeCipherSpec().bytes, type: .changeCipherSpec)
+            try await writer.send(second)
+            first = try await reader.message()
+        }
         let hello = try Failure.lifting { () throws(TLS.Error) in try serverHello(first) }
         guard hello.extensions.contains(where: { $0.type == .supportedVersions }) else {
             return try await legacy(hello, shares: shares, &reader, &writer)
@@ -53,7 +63,7 @@ extension TLS.Handshake {
             return try agree(on: hello, shares: shares)
         }
         reader.records.decoder.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.server) }
-        try await writer.send(IETF.RFC.`5246`.ChangeCipherSpec().bytes, type: .changeCipherSpec)
+        if !retried { try await writer.send(IETF.RFC.`5246`.ChangeCipherSpec().bytes, type: .changeCipherSpec) }
         writer.cipher = try Failure.lifting { () throws(TLS.Error) in try TLS.Cipher(secret: agreed.client) }
 
         let extensions = try await reader.message()
@@ -165,7 +175,8 @@ extension TLS.Handshake {
 
     func clientHello(
         random: [Byte],
-        shares: [IETF.RFC.`8446`.Extension.KeyShare.Entry]
+        shares: [IETF.RFC.`8446`.Extension.KeyShare.Entry],
+        cookie: IETF.RFC.`8446`.Extension.Cookie? = nil
     ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ClientHello {
         do {
             var extensions: [IETF.RFC.`8446`.Extension.Data] = [
@@ -186,6 +197,7 @@ extension TLS.Handshake {
             if !client.protocols.isEmpty {
                 extensions.append(try IETF.RFC.`7301`.Extension(protocols: client.protocols).extensionData)
             }
+            if let cookie { extensions.append(cookie.extensionData) }
             return try IETF.RFC.`8446`.Handshake.ClientHello(
                 random: random,
                 legacySessionID: session,
@@ -197,21 +209,83 @@ extension TLS.Handshake {
         }
     }
 
-    mutating func serverHello(
+    static func isRetry(_ message: IETF.RFC.`8446`.Handshake.Message) -> Bool {
+        guard message.type == .serverHello else { return false }
+        do throws(IETF.RFC.`8446`.Handshake.ServerHello.Error) {
+            return try IETF.RFC.`8446`.Handshake.ServerHello(binary: message.body).isHelloRetryRequest
+        } catch {
+            return false
+        }
+    }
+
+    mutating func retry(
+        after message: IETF.RFC.`8446`.Handshake.Message,
+        shares: Shares
+    ) throws(TLS.Error) -> [Byte] {
+        let request = try decode(message)
+        guard request.cipherSuite == TLS.Suite.identifier, request.legacySessionIDEcho == session else {
+            throw .aborted(.illegalParameter)
+        }
+        let cookies = request.extensions.filter { $0.type == .cookie }
+        try admit(request.extensions.filter { $0.type != .cookie }, among: [.supportedVersions, .keyShare])
+        try selectVersion(in: request.extensions)
+        guard !request.extensions.contains(where: { $0.type == .keyShare }) else { throw .aborted(.illegalParameter) }
+        guard cookies.count == 1, let data = cookies.first else { throw .aborted(.illegalParameter) }
+        let cookie: IETF.RFC.`8446`.Extension.Cookie
+        do throws(IETF.RFC.`8446`.Extension.Cookie.Error) {
+            cookie = try IETF.RFC.`8446`.Extension.Cookie(binary: data.data)
+        } catch {
+            throw .aborted(.decodeError)
+        }
+        let second = try clientHello(random: clientRandom, shares: try shares.entries(), cookie: cookie)
+        do throws(IETF.RFC.`8446`.Handshake.Message.Error) {
+            let first = try IETF.RFC.`8446`.Handshake.Message(type: .messageHash, body: transcript.hash(using: TLS.Suite.witness))
+            transcript = IETF.RFC.`8446`.KeySchedule.Transcript()
+            transcript.append(first)
+        } catch {
+            throw .aborted(.internalError)
+        }
+        transcript.append(message)
+        transcript.append(second.message)
+        retried = true
+        return second.message.bytes
+    }
+
+    func decode(
         _ message: IETF.RFC.`8446`.Handshake.Message
     ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ServerHello {
-        guard message.type == .serverHello else { throw .aborted(.unexpectedMessage) }
         let hello: IETF.RFC.`8446`.Handshake.ServerHello
         do throws(IETF.RFC.`8446`.Handshake.ServerHello.Error) {
             hello = try IETF.RFC.`8446`.Handshake.ServerHello(binary: message.body)
         } catch {
             throw .aborted(.decodeError)
         }
-        guard !hello.isHelloRetryRequest else { throw .aborted(.handshakeFailure) }
         guard hello.legacyCompressionMethod == 0 else { throw .aborted(.illegalParameter) }
         guard hello.legacyVersion == .tls1_2 else { throw .aborted(.protocolVersion) }
-        guard let versions = hello.extensions.first(where: { $0.type == .supportedVersions }) else {
-            guard hello.downgrade == nil, TLS.Suite.legacy.contains(where: { $0.cipherSuite == hello.cipherSuite }) else {
+        return hello
+    }
+
+    func selectVersion(in extensions: [IETF.RFC.`8446`.Extension.Data]) throws(TLS.Error) {
+        guard let versions = extensions.first(where: { $0.type == .supportedVersions }) else {
+            throw .aborted(.illegalParameter)
+        }
+        let selected: IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello
+        do throws(IETF.RFC.`8446`.Extension.SupportedVersions.Error) {
+            selected = try IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello(binary: versions.data)
+        } catch {
+            throw .aborted(.decodeError)
+        }
+        guard selected.selectedVersion == .tls1_3 else { throw .aborted(.illegalParameter) }
+    }
+
+    mutating func serverHello(
+        _ message: IETF.RFC.`8446`.Handshake.Message
+    ) throws(TLS.Error) -> IETF.RFC.`8446`.Handshake.ServerHello {
+        guard message.type == .serverHello else { throw .aborted(.unexpectedMessage) }
+        let hello = try decode(message)
+        guard !hello.isHelloRetryRequest else { throw .aborted(.unexpectedMessage) }
+        guard hello.extensions.contains(where: { $0.type == .supportedVersions }) else {
+            guard !retried, hello.downgrade == nil, TLS.Suite.legacy.contains(where: { $0.cipherSuite == hello.cipherSuite }) else {
                 throw .aborted(.illegalParameter)
             }
             guard hello.legacySessionIDEcho != session else { throw .aborted(.illegalParameter) }
@@ -220,13 +294,7 @@ extension TLS.Handshake {
         }
         guard hello.cipherSuite == TLS.Suite.identifier, hello.legacySessionIDEcho == session else { throw .aborted(.illegalParameter) }
         try admit(hello.extensions, among: [.supportedVersions, .keyShare])
-        let selected: IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello
-        do throws(IETF.RFC.`8446`.Extension.SupportedVersions.Error) {
-            selected = try IETF.RFC.`8446`.Extension.SupportedVersions.ServerHello(binary: versions.data)
-        } catch {
-            throw .aborted(.decodeError)
-        }
-        guard selected.selectedVersion == .tls1_3 else { throw .aborted(.illegalParameter) }
+        try selectVersion(in: hello.extensions)
         transcript.append(message)
         return hello
     }

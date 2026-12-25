@@ -26,6 +26,7 @@
             var version = "-tls1_3"
             var ciphers: Swift.String?
             var extendedMasterSecret = true
+            var options: [Swift.String] = []
         }
     }
 
@@ -97,7 +98,7 @@
             case .requested(let root): arguments += ["-verify", "1", "-CAfile", try file(Array(root.utf8))]
             case .required(let root): arguments += ["-Verify", "1", "-CAfile", try file(Array(root.utf8))]
             }
-            return arguments
+            return arguments + options
         }
 
         static func port(of server: inout Kernel.Descriptor.Reader) async throws -> IETF.RFC.`768`.Port {

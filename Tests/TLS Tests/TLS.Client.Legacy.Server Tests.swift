@@ -73,6 +73,32 @@
         }
 
         @Test
+        func `A TLS 1.2 server that requires a client certificate gets one and completes the handshake`() async throws {
+            var server = Self.server("ecdsa")
+            server.clients = .required(root: TLS.Fixture.authenticationRoot)
+            server.groups = "X25519:P-256"
+            let client = TLS.Client(
+                verification: .trusted(TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])),
+                identity: try TLS.Client.Identity.Test.identity(),
+                time: { TLS.Fixture.now() }
+            )
+            let recording = try await server.run(client)
+            #expect(recording.reply == Array("olleh\n".utf8))
+            #expect(try Self.messages(recording.server).contains { $0.type == .certificateRequest })
+        }
+
+        @Test
+        func `A TLS 1.2 server with a P-256 key that signs with SHA-384 is accepted`() async throws {
+            var server = Self.server("ecdsa")
+            server.options = ["-sigalgs", "ECDSA+SHA384"]
+            let recording = try await server.run(try Self.client("ecdsa"))
+            #expect(recording.reply == Array("olleh\n".utf8))
+            let exchange = try #require(try Self.messages(recording.server).first { $0.type.rawValue == 12 })
+            let scheme = 4 + Int(exchange.body[3].underlying)
+            #expect([exchange.body[scheme].underlying, exchange.body[scheme + 1].underlying] == [5, 3])
+        }
+
+        @Test
         func `A server without the extended secret is refused`() async throws {
             var server = Self.server("ecdsa")
             server.extendedMasterSecret = false
