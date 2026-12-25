@@ -6,6 +6,7 @@ extension TLS {
         var below: Below
         var cipher: TLS.Cipher?
         var broken = false
+        var updates: UInt64 = 0
         let link: TLS.Link
 
         init(_ below: consuming Below, cipher: TLS.Cipher?, link: TLS.Link) {
@@ -73,15 +74,27 @@ extension TLS.Writer where Below: ~Copyable {
         if let fault = link.fault { throw .right(fault) }
         let piece = bytes.indices.map { bytes[$0] }
         return try TLS.Failure<Below.Failure>.lifting { () throws(TLS.Error) in
-            var sealed: [Byte] = []
-            if link.takeUpdate() {
-                let answer = IETF.RFC.`9846`.Handshake.KeyUpdate(requestUpdate: .updateNotRequested)
-                sealed += try seal(answer.message.bytes, type: .handshake)
-                cipher = try cipher?.next()
-            }
+            var sealed = try update(before: piece)
             if !piece.isEmpty { sealed += try seal(piece, type: .applicationData) }
             return sealed
         }
+    }
+
+    private mutating func update(before piece: [Byte]) throws(TLS.Error) -> [Byte] {
+        let requested = link.takeUpdate()
+        guard let current = cipher, case .tls1_3 = current.form else { return [] }
+        let spent = !piece.isEmpty && current.sequence >= IETF.RFC.`9846`.Record.Limits.maxRecordsPerKeyAESGCM - 2
+        guard requested || spent else { return [] }
+        guard updates < IETF.RFC.`9846`.Handshake.KeyUpdate.maxCount else {
+            guard spent else { return [] }
+            link.fail(.aborted(.internalError))
+            throw .aborted(.internalError)
+        }
+        let update = IETF.RFC.`9846`.Handshake.KeyUpdate(requestUpdate: .updateNotRequested)
+        let sealed = try seal(update.message.bytes, type: .handshake)
+        cipher = try cipher?.next()
+        updates += 1
+        return sealed
     }
 
     private mutating func seal(_ content: [Byte], type: IETF.RFC.`9846`.ContentType) throws(TLS.Error) -> [Byte] {

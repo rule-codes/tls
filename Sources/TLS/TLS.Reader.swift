@@ -56,9 +56,15 @@ extension TLS.Reader where Below: ~Copyable {
             switch record.type {
             case .handshake:
                 guard !record.content.isEmpty else { throw fail(.aborted(.unexpectedMessage)) }
+                idle = 0
                 messages.append(record.content)
 
-            case .alert: throw fail(Self.alert(record.content))
+            case .alert:
+                let error = Self.alert(record.content)
+                guard cancels(error) else { throw fail(error) }
+                idle += 1
+                guard idle <= TLS.Record.Decoder.idle else { throw fail(.aborted(.unexpectedMessage)) }
+
             default: throw fail(.aborted(.unexpectedMessage))
             }
         }
@@ -116,6 +122,11 @@ extension TLS.Reader where Below: ~Copyable {
         }
     }
 
+    private func cancels(_ error: TLS.Error) -> Bool {
+        guard case .alert(.userCanceled) = error, case .tls1_3 = records.decoder.cipher?.form else { return false }
+        return true
+    }
+
     private mutating func nextMessage() throws(TLS.Error) -> IETF.RFC.`9846`.Handshake.Message? {
         do throws(IETF.RFC.`9846`.Handshake.Message.Error) { return try messages.next() } catch {
             guard case .bodyTooLong = error else { throw .aborted(.decodeError) }
@@ -131,7 +142,7 @@ extension TLS.Reader where Below: ~Copyable {
 
         case .alert:
             let error = Self.alert(record.content)
-            if case .alert(.userCanceled) = error, case .tls1_3 = records.decoder.cipher?.form { return }
+            if cancels(error) { return }
             guard case .alert(.closeNotify) = error else { throw error }
             state = .ended
 

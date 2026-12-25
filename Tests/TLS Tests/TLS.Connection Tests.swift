@@ -161,6 +161,75 @@ extension `TLS.Connection Tests` {
         #expect(try await pair.second.reader.octets() == [7])
     }
 
+    @Test func `a server that cancels in a TLS 1.3 handshake is read on until it closes`() async throws {
+        var pair = try Self.pair()
+        try await pair.first.writer.send([1, 90].map { Byte($0 as UInt8) }, type: .alert)
+        try await pair.first.writer.send([1, 0].map { Byte($0 as UInt8) }, type: .alert)
+        var refusal: TLS.Error?
+        do throws(Failure) { _ = try await pair.second.reader.message() } catch { refusal = error.right }
+        #expect(refusal == .alert(.closeNotify))
+    }
+
+    @Test func `a limited number of cancels may pass in a handshake`() async throws {
+        var pair = try Self.pair()
+        for _ in 0..<33 { try await pair.first.writer.send([1, 90].map { Byte($0 as UInt8) }, type: .alert) }
+        var refusal: TLS.Error?
+        do throws(Failure) { _ = try await pair.second.reader.message() } catch { refusal = error.right }
+        #expect(refusal == .aborted(.unexpectedMessage))
+    }
+
+    static let records = IETF.RFC.`9846`.Record.Limits.maxRecordsPerKeyAESGCM
+
+    static func spend(_ sequence: UInt64, of pair: inout Stream.Laws.Pair<Reader, Writer>) {
+        pair.first.writer.cipher?.sequence = sequence
+        pair.second.reader.records.decoder.cipher?.sequence = sequence
+    }
+
+    @Test func `keys are updated before they reach their limit, without asking the peer to`() async throws {
+        var pair = try Self.pair()
+        Self.spend(Self.records - 3, of: &pair)
+        let first = try #require(pair.first.writer.cipher?.secret)
+        try await pair.first.writer.send([1])
+        #expect(try await pair.second.reader.octets() == [1])
+        #expect(pair.first.writer.cipher?.secret == first)
+        try await pair.first.writer.send([2])
+        #expect(try await pair.second.reader.octets() == [2])
+        #expect(try pair.first.writer.cipher?.secret == TLS.Cipher(secret: first).next().secret)
+        #expect(pair.first.writer.cipher?.sequence == 1)
+        #expect(pair.first.writer.updates == 1)
+        #expect(!pair.second.reader.link.takeUpdate())
+    }
+
+    @Test func `a TLS 1.2 connection has no key update at that limit`() async throws {
+        var pair = try Self.pair(legacy: true)
+        Self.spend(Self.records, of: &pair)
+        try await pair.first.writer.send([1])
+        #expect(try await pair.second.reader.octets() == [1])
+        #expect(pair.first.writer.cipher?.sequence == Self.records + 1)
+    }
+
+    @Test func `after the last key update a request for one is ignored`() async throws {
+        var pair = try Self.pair()
+        pair.first.writer.updates = IETF.RFC.`9846`.Handshake.KeyUpdate.maxCount
+        let secret = try #require(pair.first.writer.cipher?.secret)
+        pair.first.writer.link.requestUpdate()
+        try await pair.first.writer.send([1])
+        #expect(pair.first.writer.cipher?.secret == secret)
+        #expect(try await pair.second.reader.octets() == [1])
+    }
+
+    @Test func `after the last key update a connection ends at the limit of its keys`() async throws {
+        var pair = try Self.pair()
+        pair.first.writer.updates = IETF.RFC.`9846`.Handshake.KeyUpdate.maxCount
+        Self.spend(Self.records - 2, of: &pair)
+        await #expect {
+            try await pair.first.writer.send([1])
+        } throws: { error in
+            guard case Failure.right(.aborted(.internalError)) = error else { return false }
+            return true
+        }
+    }
+
     @Test func `a handshake message over 128 KiB is refused at its header`() async throws {
         var pair = try Self.pair()
         try await pair.first.writer.send([4, 2, 0, 1].map { Byte($0 as UInt8) })
