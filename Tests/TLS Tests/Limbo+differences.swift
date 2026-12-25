@@ -7,6 +7,7 @@ extension Limbo {
                 "pathological::nc-dos-1",
                 "pathological::nc-dos-2",
                 "rfc5280::ca-empty-subject",
+                "rfc5280::crl::issuer-missing-crlsign",
                 "rfc5280::nc::excluded-dns-match-second",
                 "rfc5280::nc::excluded-ipv4-match",
                 "rfc5280::nc::excluded-ipv6-match",
@@ -24,31 +25,14 @@ extension Limbo {
                 "rfc5280::validity::expired-root",
             ]
         ],
-        .revocation: [
-            .accepted: [
-                "rfc5280::crl::crl-invalid-signature",
-                "rfc5280::crl::crl-unknown-critical-extension",
-                "rfc5280::crl::crl-validity-no-overlap",
-                "rfc5280::crl::crl-wrong-signing-key",
-                "rfc5280::crl::crlnumber-critical",
-                "rfc5280::crl::crlnumber-missing",
-                "rfc5280::crl::entry-unknown-critical-extension",
-                "rfc5280::crl::entry-unknown-noncritical-extension",
-                "rfc5280::crl::issuer-missing-crlsign",
-                "rfc5280::crl::next-update-in-past",
-                "rfc5280::crl::revocation-date-before-not-before",
-                "rfc5280::crl::revocation-date-in-future",
-                "rfc5280::crl::revoked-certificate-with-crl",
-                "rfc5280::crl::this-update-in-future",
-                "webpki::crl::crl-duplicate-revoked-serial",
-            ]
-        ],
         .issuance: [
             .accepted: [
                 "rfc5280::aki::critical-aki",
                 "rfc5280::aki::cross-signed-root-missing-aki",
                 "rfc5280::aki::intermediate-missing-aki",
                 "rfc5280::aki::leaf-missing-aki",
+                "rfc5280::crl::crlnumber-critical",
+                "rfc5280::crl::crlnumber-missing",
                 "rfc5280::ee-critical-aia-invalid",
                 "rfc5280::leaf-ku-keycertsign",
                 "rfc5280::nc::not-allowed-in-ee-critical",
@@ -71,6 +55,7 @@ extension Limbo {
                 "webpki::aki::root-with-aki-authoritycertserialnumber",
                 "webpki::aki::root-with-aki-missing-keyidentifier",
                 "webpki::aki::root-with-aki-ski-mismatch",
+                "webpki::crl::crl-duplicate-revoked-serial",
                 "webpki::ee-basicconstraints-ca",
                 "webpki::eku::ee-anyeku",
                 "webpki::eku::ee-critical-eku",
@@ -118,6 +103,11 @@ extension Limbo {
             .refused(.purpose): [
                 "pathlen::validation-ignores-pathlen-in-leaf",
                 "rfc5280::ca-as-leaf",
+            ]
+        ],
+        .laterList: [
+            .accepted: [
+                "rfc5280::crl::this-update-in-future"
             ]
         ],
         .peerless: [

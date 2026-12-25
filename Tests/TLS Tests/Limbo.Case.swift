@@ -7,6 +7,7 @@ import IETF_RFC_791
 import IETF_RFC_8259
 import IETF_RFC_9525
 import ISO_8824_1
+import ISO_8825_1
 import TLS
 import Testing
 
@@ -16,6 +17,7 @@ extension Limbo {
         let isValid: Bool
         let trusted: String
         let certificates: [[Byte]]
+        let lists: [IETF.RFC.`5280`.CertificateList]
         let peer: (kind: String, value: String)?
         let time: IETF.RFC.`5280`.Time
     }
@@ -27,6 +29,10 @@ extension Limbo.Case {
         self.isValid = try #require(value["expected_result"]?.string) == "SUCCESS"
         self.trusted = try Self.texts(value["trusted_certs"]).joined(separator: "\n")
         self.certificates = try ([#require(value["peer_certificate"]?.string)] + Self.texts(value["untrusted_intermediates"])).map(Self.contents)
+        self.lists =
+            try value["crls"].map(Self.texts)?.map { pem in
+                try IETF.RFC.`5280`.CertificateList(derEncoded: IETF.RFC.`7468`.Message(ascii: pem).contents)
+            } ?? []
         self.peer = try value["expected_peer_name"]?.object.map { peer in
             (kind: try #require(peer["kind"]?.string), value: try #require(peer["value"]?.string))
         }
@@ -61,7 +67,8 @@ extension Limbo.Case {
 extension Limbo.Case {
     func answer() throws -> Limbo.Answer {
         guard let reference = try reference() else { return .unasked }
-        let trust = try TLS.Trust(pem: trusted.utf8)
+        var trust = try TLS.Trust(pem: trusted.utf8)
+        if !lists.isEmpty { trust.revocation = IETF.RFC.`5280`.Revocation(lists: lists) }
         do throws(TLS.Trust.Error) {
             try trust.validate(encoded: certificates, for: reference, at: time)
             return .accepted

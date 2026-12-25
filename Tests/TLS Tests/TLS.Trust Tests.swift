@@ -413,3 +413,38 @@ extension TLS.Trust.Test.`Edge Case` {
         #expect(throws: TLS.Trust.Error.self) { try trust.validate(encoded: [[Byte(0x30)]], for: reference, at: time) }
     }
 }
+
+extension TLS.Trust {
+    fileprivate static func judgeRevocation(with lists: [Swift.String]) throws {
+        var trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.revocationRoot)])
+        trust.revocation = IETF.RFC.`5280`.Revocation(lists: try lists.map(TLS.Fixture.list))
+        try trust.validate(
+            [try TLS.Fixture.certificate(TLS.Fixture.revocationLeaf)],
+            for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+            at: TLS.Fixture.time()
+        )
+    }
+}
+
+extension TLS.Trust.Test.Unit {
+    @Test
+    func `A certificate that the trust's list leaves out is accepted`() throws {
+        try TLS.Trust.judgeRevocation(with: [TLS.Fixture.emptyList])
+    }
+}
+
+extension TLS.Trust.Test.`Edge Case` {
+    @Test
+    func `A certificate that the trust's list revokes is refused`() {
+        #expect(throws: TLS.Trust.Error.path(.revoked(certificate: 0, reason: .unspecified))) {
+            try TLS.Trust.judgeRevocation(with: [TLS.Fixture.revokingList])
+        }
+    }
+
+    @Test
+    func `A certificate whose status the trust's lists do not settle is refused`() {
+        #expect(throws: TLS.Trust.Error.path(.revocationUndetermined(certificate: 0))) {
+            try TLS.Trust.judgeRevocation(with: [])
+        }
+    }
+}

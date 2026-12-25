@@ -15,14 +15,18 @@ extension TLS {
 
         public var policy: IETF.RFC.`5280`.Path.Policy
 
+        public var revocation: IETF.RFC.`5280`.Revocation?
+
         public init(
             anchors: [IETF.RFC.`5280`.TrustAnchor],
             pins: [Pin] = [],
-            policy: IETF.RFC.`5280`.Path.Policy = IETF.RFC.`5280`.Path.Policy()
+            policy: IETF.RFC.`5280`.Path.Policy = IETF.RFC.`5280`.Path.Policy(),
+            revocation: IETF.RFC.`5280`.Revocation? = nil
         ) {
             self.anchors = anchors
             self.pins = pins
             self.policy = policy
+            self.revocation = revocation
         }
     }
 }
@@ -190,10 +194,14 @@ extension TLS.Trust {
             anchors: anchors,
             intermediates: [IETF.RFC.`5280`.Certificate](chain.dropFirst()),
             limits: IETF.RFC.`4158`.Limits(certificates: Cardinal(UInt(Self.depth))),
-            policy: policy
+            policy: policy,
+            revocation: revocation
         )
         do throws(IETF.RFC.`4158`.Error) {
-            _ = try builder.route(to: leaf, at: time) { certificate, key in
+            let lists = { (list: IETF.RFC.`5280`.CertificateList, key: IETF.RFC.`5280`.SubjectPublicKeyInfo) in
+                TLS.Signature.verify(list, key: key)
+            }
+            _ = try builder.route(to: leaf, at: time, verifyingList: lists) { certificate, key in
                 TLS.Signature.verify(certificate, key: key)
             } accepting: { route in
                 do throws(TLS.Trust.Error) {

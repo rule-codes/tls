@@ -51,6 +51,23 @@ extension TLS.Signature {
     }
 
     static func verify(
+        _ list: IETF.RFC.`5280`.CertificateList,
+        key: IETF.RFC.`5280`.SubjectPublicKeyInfo
+    ) -> Bool {
+        guard list.hasConsistentSignatureAlgorithm else { return false }
+        do throws(Failure) {
+            return try check(
+                Array(list.signatureValue.bytes),
+                of: list.tbsCertListBytes,
+                algorithm: list.signatureAlgorithm,
+                key: key
+            )
+        } catch {
+            return false
+        }
+    }
+
+    static func verify(
         _ signature: [UInt8],
         of content: [UInt8],
         scheme: IETF.RFC.`8446`.Extension.SignatureScheme,
@@ -67,14 +84,26 @@ extension TLS.Signature {
         _ certificate: IETF.RFC.`5280`.Certificate,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
     ) throws(Failure) -> Bool {
-        let signature = Array(certificate.signatureValue.bytes)
-        let message = certificate.tbsCertificateBytes
+        try check(
+            Array(certificate.signatureValue.bytes),
+            of: certificate.tbsCertificateBytes,
+            algorithm: certificate.signatureAlgorithm,
+            key: key
+        )
+    }
+
+    static func check(
+        _ signature: [UInt8],
+        of message: [UInt8],
+        algorithm identifier: IETF.RFC.`5280`.AlgorithmIdentifier,
+        key: IETF.RFC.`5280`.SubjectPublicKeyInfo
+    ) throws(Failure) -> Bool {
         switch key.algorithm.algorithm {
         case IETF.RFC.`8017`.Identifier.rsaEncryption:
             let rsa = try rsa(key)
             let algorithm: IETF.RFC.`8017`.Algorithm
             do throws(ISO.`8824`.`1`.Error) {
-                algorithm = try IETF.RFC.`8017`.Algorithm(derEncoded: Self.der(certificate.signatureAlgorithm))
+                algorithm = try IETF.RFC.`8017`.Algorithm(derEncoded: Self.der(identifier))
             } catch {
                 throw .malformed
             }
@@ -87,7 +116,7 @@ extension TLS.Signature {
         default:
             let algorithm: IETF.RFC.`5758`.Signature
             do throws(ISO.`8824`.`1`.Error) {
-                algorithm = try IETF.RFC.`5758`.Signature(certificate.signatureAlgorithm)
+                algorithm = try IETF.RFC.`5758`.Signature(identifier)
             } catch {
                 throw .malformed
             }
