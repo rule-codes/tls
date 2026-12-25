@@ -18,9 +18,15 @@ extension TLS.Trust {
 extension TLS.Trust.Test.Unit {
     @Test
     func `A PEM text of three blocks gives three anchors`() throws {
-        let trust = try TLS.Trust(pem: Array((TLS.Fixture.root + "\n" + TLS.Fixture.intermediate + "\n" + TLS.Fixture.leaf).utf8))
+        let trust = try TLS.Trust(pem: Array((TLS.Fixture.root + "\n" + TLS.Fixture.intermediate + "\n" + TLS.Fixture.rsaRoot).utf8))
         #expect(trust.anchors.count == 3)
-        #expect(trust.anchors[0] == IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root)))
+        #expect(trust.anchors[0] == (try #require(IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root)))))
+    }
+
+    @Test
+    func `A certificate that is no authority gives no anchor`() throws {
+        let trust = try TLS.Trust(pem: Array((TLS.Fixture.root + "\n" + TLS.Fixture.leaf).utf8))
+        #expect(trust.anchors.count == 1)
     }
 
     @Test
@@ -113,8 +119,16 @@ extension TLS.Trust.Test.`Edge Case` {
 
     @Test
     func `A chain before its validity is refused`() throws {
-        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        let trust = TLS.Trust(anchors: [IETF.RFC.`5280`.TrustAnchor(subject: try TLS.Fixture.certificate(TLS.Fixture.root))])
         #expect(throws: TLS.Trust.Error.path(.notYetValid(certificate: 0))) {
+            try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time(year: 2026))
+        }
+    }
+
+    @Test
+    func `A root before its validity is refused`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        #expect(throws: TLS.Trust.Error.path(.anchorNotYetValid)) {
             try trust.validate(TLS.Fixture.chain(), for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time(year: 2026))
         }
     }
@@ -291,9 +305,9 @@ extension TLS.Trust.Test.`Edge Case` {
                 blocked: [File.Directory("\(directory)/blocked")]
             )
             let trust = try #require(try TLS.Trust.platform(store: store))
-            let root = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root))
-            let added = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.rsaRoot))
-            let blocked = IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.intermediate))
+            let root = try #require(IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root)))
+            let added = try #require(IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.rsaRoot)))
+            let blocked = try #require(IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.intermediate)))
             #expect(trust.anchors == [root, added])
             #expect(!trust.anchors.contains(blocked))
         }
@@ -322,7 +336,8 @@ extension TLS.Trust.Test.`Edge Case` {
                 blocked: [File.Directory(try File.Path(blocked.path))]
             )
             let trust = try #require(try TLS.Trust.platform(store: store))
-            #expect(trust.anchors == [IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root))])
+            let expected = try #require(IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.root)))
+            #expect(trust.anchors == [expected])
         }
     }
 #endif

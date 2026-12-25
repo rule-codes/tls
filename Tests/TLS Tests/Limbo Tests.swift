@@ -26,7 +26,7 @@ import Testing
         #expect(differences.subtracting(listed) == [])
         #expect(listed.subtracting(differences) == [])
         #expect(cases.count == 9800)
-        #expect(cases.count - differences.count == 9727)
+        #expect(cases.count - differences.count == 9746)
     }
 
     @Test
@@ -39,7 +39,7 @@ import Testing
     @Test
     func `the faults that are left are known in number`() {
         let faults = Self.listed(where: \.isFault)
-        #expect(faults.filter { $0.answer == .accepted }.count == 19)
+        #expect(faults.filter { $0.answer == .accepted }.count == 0)
         #expect(faults.filter { $0.answer != .accepted }.count == 0)
     }
 }

@@ -2,29 +2,6 @@ import TLS
 
 extension Limbo {
     static let differences: [Reason: [Answer: [String]]] = [
-        .anchorLimits: [
-            .accepted: [
-                "pathological::nc-dos-1",
-                "pathological::nc-dos-2",
-                "rfc5280::ca-empty-subject",
-                "rfc5280::crl::issuer-missing-crlsign",
-                "rfc5280::nc::excluded-dns-match-second",
-                "rfc5280::nc::excluded-ipv4-match",
-                "rfc5280::nc::excluded-ipv6-match",
-                "rfc5280::nc::excluded-match-permitted-and-excluded",
-                "rfc5280::nc::excluded-self-issued-leaf",
-                "rfc5280::nc::intermediate-with-san-rejected-by-root-nc",
-                "rfc5280::nc::invalid-dnsname-leading-period",
-                "rfc5280::nc::invalid-dnsname-wildcard",
-                "rfc5280::nc::invalid-ipv4-address",
-                "rfc5280::nc::invalid-ipv6-address",
-                "rfc5280::nc::permitted-ip-mismatch",
-                "rfc5280::root-inconsistent-ca-extensions",
-                "rfc5280::root-missing-basic-constraints",
-                "rfc5280::unknown-critical-extension-root",
-                "rfc5280::validity::expired-root",
-            ]
-        ],
         .issuance: [
             .accepted: [
                 "rfc5280::aki::critical-aki",

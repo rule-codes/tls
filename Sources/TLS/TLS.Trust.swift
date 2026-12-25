@@ -33,7 +33,7 @@ extension TLS {
 
 extension TLS.Trust {
     public init(certificates: [IETF.RFC.`5280`.Certificate]) {
-        self.init(anchors: certificates.map(IETF.RFC.`5280`.TrustAnchor.init))
+        self.init(anchors: certificates.compactMap { IETF.RFC.`5280`.TrustAnchor($0) })
     }
 }
 
@@ -46,17 +46,23 @@ extension TLS.Trust {
     static func anchors<Bytes: Swift.Collection>(
         pem bytes: Bytes
     ) throws(IETF.RFC.`7468`.Error) -> [IETF.RFC.`5280`.TrustAnchor] where Bytes.Element == Byte {
+        try Self.certificates(pem: bytes).compactMap { IETF.RFC.`5280`.TrustAnchor($0) }
+    }
+
+    static func certificates<Bytes: Swift.Collection>(
+        pem bytes: Bytes
+    ) throws(IETF.RFC.`7468`.Error) -> [IETF.RFC.`5280`.Certificate] where Bytes.Element == Byte {
         let messages = try [IETF.RFC.`7468`.Message](ascii: bytes)
-        var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
-        anchors.reserveCapacity(messages.count)
+        var certificates: [IETF.RFC.`5280`.Certificate] = []
+        certificates.reserveCapacity(messages.count)
         for message in messages where message.label == .certificate {
             do throws(ISO.`8824`.`1`.Error) {
-                anchors.append(IETF.RFC.`5280`.TrustAnchor(try IETF.RFC.`5280`.Certificate(derEncoded: message.contents)))
+                certificates.append(try IETF.RFC.`5280`.Certificate(derEncoded: message.contents))
             } catch {
                 continue
             }
         }
-        return anchors
+        return certificates
     }
 }
 
@@ -77,15 +83,18 @@ extension TLS.Trust {
             base = try Self.anchors(pem: bytes)
             break
         }
-        let added = store.added.flatMap { anchors(in: $0) }
+        let added = store.added.flatMap { certificates(in: $0) }.compactMap { IETF.RFC.`5280`.TrustAnchor($0) }
         guard base != nil || !added.isEmpty else { return nil }
-        let blocked = store.blocked.flatMap { anchors(in: $0) }
+        let blocked = store.blocked.flatMap { certificates(in: $0) }.map { IETF.RFC.`5280`.TrustAnchor(subject: $0) }
+        let isBlocked = { (anchor: IETF.RFC.`5280`.TrustAnchor) in
+            blocked.contains(IETF.RFC.`5280`.TrustAnchor(name: anchor.name, subjectPublicKeyInfo: anchor.subjectPublicKeyInfo))
+        }
         var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
         anchors.reserveCapacity((base?.count ?? 0) + added.count)
-        for anchor in base ?? [] where !blocked.contains(anchor) && !anchors.contains(anchor) {
+        for anchor in base ?? [] where !isBlocked(anchor) && !anchors.contains(anchor) {
             anchors.append(anchor)
         }
-        for anchor in added where !blocked.contains(anchor) && !anchors.contains(anchor) {
+        for anchor in added where !isBlocked(anchor) && !anchors.contains(anchor) {
             anchors.append(anchor)
         }
         return TLS.Trust(anchors: anchors)
@@ -112,14 +121,14 @@ extension TLS.Trust {
         return bytes
     }
 
-    static func anchors(in directory: File.Directory) -> [IETF.RFC.`5280`.TrustAnchor] {
+    static func certificates(in directory: File.Directory) -> [IETF.RFC.`5280`.Certificate] {
         let entries: [File.Directory.Entry]
         do throws(Failure) {
             entries = try listing(of: directory)
         } catch {
             return []
         }
-        var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
+        var certificates: [IETF.RFC.`5280`.Certificate] = []
         for entry in entries where entry.type == .file {
             let bytes: [Byte]
             do throws(Failure) {
@@ -127,9 +136,9 @@ extension TLS.Trust {
             } catch {
                 continue
             }
-            anchors.append(contentsOf: blocks(in: bytes.map(\.underlying)))
+            certificates.append(contentsOf: blocks(in: bytes.map(\.underlying)))
         }
-        return anchors
+        return certificates
     }
 
     static func listing(of directory: File.Directory) throws(Failure) -> [File.Directory.Entry] {
@@ -148,19 +157,19 @@ extension TLS.Trust {
         }
     }
 
-    static func blocks(in bytes: [UInt8]) -> [IETF.RFC.`5280`.TrustAnchor] {
+    static func blocks(in bytes: [UInt8]) -> [IETF.RFC.`5280`.Certificate] {
         let begin = Array("-----BEGIN CERTIFICATE-----".utf8)
         let end = Array("-----END CERTIFICATE-----".utf8)
-        var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
+        var certificates: [IETF.RFC.`5280`.Certificate] = []
         var index = 0
         while let start = find(begin, in: bytes, from: index), let stop = find(end, in: bytes, from: start) {
-            let block = Array(bytes[start..<(stop + end.count)])
+            let block = bytes[start..<(stop + end.count)].map { Byte($0) }
             do throws(IETF.RFC.`7468`.Error) {
-                anchors.append(contentsOf: try TLS.Trust(pem: block).anchors)
+                certificates.append(contentsOf: try Self.certificates(pem: block))
             } catch {}
             index = stop + end.count
         }
-        return anchors
+        return certificates
     }
 
     private static func find(_ needle: [UInt8], in bytes: [UInt8], from start: Int) -> Int? {
