@@ -1,6 +1,8 @@
+import Byte
 import Foundation
 import IETF_RFC_1123
 import IETF_RFC_5280
+import IETF_RFC_7468
 import IETF_RFC_9525
 import ISO_8824_1
 import TLS
@@ -357,5 +359,57 @@ extension TLS.Trust.Test.`Edge Case` {
         #expect(throws: TLS.Trust.Error.exhausted) {
             try trust.validate([leaf] + others, for: .dns(IETF.RFC.`1123`.Domain("server.test")), at: TLS.Fixture.time())
         }
+    }
+}
+
+extension TLS.Trust.Test.`Edge Case` {
+    static func validate(_ chain: Swift.String..., root: Swift.String) throws {
+        try TLS.Trust(certificates: [try TLS.Fixture.certificate(root)]).validate(
+            try chain.map(TLS.Fixture.certificate),
+            for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+            at: TLS.Fixture.time()
+        )
+    }
+
+    @Test
+    func `An issuer whose extendedKeyUsage leaves serverAuth out is refused, and another path is taken`() throws {
+        #expect(throws: TLS.Trust.Error.purpose) {
+            try Self.validate(TLS.Fixture.purposeLeaf, TLS.Fixture.mailIntermediate, root: TLS.Fixture.purposeRoot)
+        }
+        try Self.validate(TLS.Fixture.purposeLeaf, TLS.Fixture.serverIntermediate, root: TLS.Fixture.purposeRoot)
+        try Self.validate(
+            TLS.Fixture.purposeLeaf,
+            TLS.Fixture.mailIntermediate,
+            TLS.Fixture.serverIntermediate,
+            root: TLS.Fixture.purposeRoot
+        )
+    }
+
+    @Test
+    func `A signature by an RSA key of 1024 bits is refused`() throws {
+        #expect(throws: TLS.Trust.Error.path(.signature(certificate: 0))) {
+            try Self.validate(TLS.Fixture.rsa1024RootedLeaf, root: TLS.Fixture.rsa1024Root)
+        }
+    }
+
+    @Test
+    func `A leaf whose key the client cannot verify with is refused`() throws {
+        #expect(throws: TLS.Trust.Error.unsupported) {
+            try Self.validate(TLS.Fixture.p521Leaf, root: TLS.Fixture.purposeRoot)
+        }
+    }
+
+    @Test
+    func `Encoded certificates give the leaf, and an empty or unreadable list is refused`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.root)])
+        let reference = IETF.RFC.`9525`.Reference.dns(try IETF.RFC.`1123`.Domain("server.test"))
+        let time = try TLS.Fixture.time()
+        let encoded = try [TLS.Fixture.leaf, TLS.Fixture.intermediate].map { pem in
+            try IETF.RFC.`7468`.Message(ascii: pem).contents.map { Byte($0) }
+        }
+        let leaf = try trust.validate(encoded: encoded, for: reference, at: time)
+        #expect(leaf == (try TLS.Fixture.certificate(TLS.Fixture.leaf)))
+        #expect(throws: TLS.Trust.Error.empty) { try trust.validate(encoded: [], for: reference, at: time) }
+        #expect(throws: TLS.Trust.Error.self) { try trust.validate(encoded: [[Byte(0x30)]], for: reference, at: time) }
     }
 }

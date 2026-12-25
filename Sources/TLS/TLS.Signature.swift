@@ -97,10 +97,26 @@ extension TLS.Signature {
     }
 
     static func rsa(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) throws(Failure) -> IETF.RFC.`8017`.Key {
+        let rsa: IETF.RFC.`8017`.Key
         do throws(ISO.`8824`.`1`.Error) {
-            return try IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes))
+            rsa = try IETF.RFC.`8017`.Key(derEncoded: Array(key.subjectPublicKey.bytes))
         } catch {
             throw .malformed
+        }
+        guard rsa.bits >= 2048 else { throw .unsupported }
+        return rsa
+    }
+
+    static func supports(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) -> Bool {
+        do throws(Failure) {
+            guard key.algorithm.algorithm != IETF.RFC.`8017`.Identifier.rsaEncryption else {
+                _ = try rsa(key)
+                return true
+            }
+            let curve = try point(key).curve
+            return curve == .secp256r1 || curve == .secp384r1
+        } catch {
+            return false
         }
     }
 

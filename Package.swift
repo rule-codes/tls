@@ -59,6 +59,8 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/thread", branch: "main", traits: ["Event"]),
         .package(url: "https://github.com/rule-codes/process", branch: "main", traits: ["IO"]),
         .package(url: "https://github.com/rule-codes/environment", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-4291", branch: "main"),
+        .package(url: "https://github.com/rule-codes/ietf-rfc-8259", branch: "main"),
     ],
     targets: [
         .target(
@@ -139,8 +141,14 @@ let package = Package(
                 .product(name: "IETF RFC 5746", package: "ietf-rfc-5746"),
                 .product(name: "IETF RFC 7627", package: "ietf-rfc-7627"),
                 .product(name: "Random", package: "random"),
+                .product(name: "IETF RFC 1123", package: "ietf-rfc-1123"),
+                .product(name: "IETF RFC 4291", package: "ietf-rfc-4291"),
+                .product(name: "IETF RFC 5280", package: "ietf-rfc-5280"),
+                .product(name: "IETF RFC 7301", package: "ietf-rfc-7301"),
                 .product(name: "IETF RFC 7468", package: "ietf-rfc-7468"),
                 .product(name: "IETF RFC 791", package: "ietf-rfc-791"),
+                .product(name: "IETF RFC 8259", package: "ietf-rfc-8259"),
+                .product(name: "IETF RFC 9525", package: "ietf-rfc-9525"),
                 .product(name: "ISO 8824-1", package: "iso-8824-1"),
                 .product(name: "ISO 8825-1", package: "iso-8825-1"),
                 .product(name: "NIST FIPS 186", package: "nist-fips-186"),
@@ -149,7 +157,8 @@ let package = Package(
                 .product(name: "Process", package: "process", condition: .when(platforms: [.linux])),
                 .product(name: "File System", package: "file-system", condition: .when(platforms: [.linux])),
                 .product(name: "Environment", package: "environment", condition: .when(platforms: [.linux])),
-            ]
+            ],
+            exclude: ["Fixtures"]
         ),
     ],
     swiftLanguageModes: [.v6]

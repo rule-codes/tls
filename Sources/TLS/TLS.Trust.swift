@@ -179,11 +179,13 @@ extension TLS.Trust {
         guard let leaf = chain.first else { throw .empty }
         try Self.identify(leaf, as: reference)
         try Self.authorizeServer(leaf)
+        guard TLS.Signature.supports(leaf.tbsCertificate.subjectPublicKeyInfo) else { throw .unsupported }
         let pinned = pins.reduce(into: Swift.Set<Key>()) { keys, pin in
             if pin.applies(to: reference) { keys.formUnion(pin.keys) }
         }
         var seen: [Key] = []
         var unreadable: TLS.Trust.Error?
+        var misused = false
         let builder = IETF.RFC.`4158`.Builder(
             anchors: anchors,
             intermediates: [IETF.RFC.`5280`.Certificate](chain.dropFirst()),
@@ -194,8 +196,12 @@ extension TLS.Trust {
             _ = try builder.route(to: leaf, at: time) { certificate, key in
                 TLS.Signature.verify(certificate, key: key)
             } accepting: { route in
-                guard !pinned.isEmpty else { return true }
                 do throws(TLS.Trust.Error) {
+                    guard try Self.issuesServers(route) else {
+                        misused = true
+                        return false
+                    }
+                    guard !pinned.isEmpty else { return true }
                     let keys = try Self.keys(of: route)
                     if keys.contains(where: pinned.contains) { return true }
                     for key in keys where !seen.contains(key) {
@@ -209,11 +215,34 @@ extension TLS.Trust {
         } catch {
             if let unreadable { throw unreadable }
             guard seen.isEmpty else { throw .unpinned(seen: seen) }
+            guard !misused else { throw .purpose }
             switch error {
             case .issuer, .refused: throw .unknownIssuer
             case .path(let failure): throw .path(failure)
             case .limit: throw .exhausted
             }
+        }
+    }
+
+    @discardableResult
+    public func validate(
+        encoded certificates: [[Byte]],
+        for reference: IETF.RFC.`9525`.Reference,
+        at time: IETF.RFC.`5280`.Time
+    ) throws(Error) -> IETF.RFC.`5280`.Certificate {
+        let chain = try Self.chain(certificates)
+        guard let leaf = chain.first else { throw .empty }
+        try validate(chain, for: reference, at: time)
+        return leaf
+    }
+
+    static func chain(_ certificates: [[Byte]]) throws(Error) -> [IETF.RFC.`5280`.Certificate] {
+        do throws(ISO.`8824`.`1`.Error) {
+            return try certificates.map { bytes throws(ISO.`8824`.`1`.Error) in
+                try IETF.RFC.`5280`.Certificate(derEncoded: TLS.Suite.octets(bytes))
+            }
+        } catch {
+            throw .malformed(error)
         }
     }
 
@@ -235,6 +264,25 @@ extension TLS.Trust {
             throw .malformed(error)
         }
         guard permitted else { throw .purpose }
+    }
+
+    static func issuesServers(_ route: IETF.RFC.`4158`.Route) throws(Error) -> Bool {
+        for issuer in route.path.certificates.dropLast() {
+            guard try issuesServers(issuer) else { return false }
+        }
+        return true
+    }
+
+    static func issuesServers(_ issuer: IETF.RFC.`5280`.Certificate) throws(Error) -> Bool {
+        let identifier = IETF.RFC.`5280`.ExtendedKeyUsage.extensionID
+        guard let found = issuer.tbsCertificate.extensions.first(where: { $0.extnID == identifier }) else { return true }
+        do throws(ISO.`8824`.`1`.Error) {
+            let purposes = try IETF.RFC.`5280`.ExtendedKeyUsage(found).keyPurposeIDs
+            return purposes.contains(IETF.RFC.`5280`.ExtendedKeyUsage.ID.serverAuth)
+                || purposes.contains(IETF.RFC.`5280`.ExtendedKeyUsage.ID.anyExtendedKeyUsage)
+        } catch {
+            throw .malformed(error)
+        }
     }
 
     static func identify(_ leaf: IETF.RFC.`5280`.Certificate, as reference: IETF.RFC.`9525`.Reference) throws(Error) {

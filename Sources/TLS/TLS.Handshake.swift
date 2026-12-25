@@ -339,27 +339,24 @@ extension TLS.Handshake {
     }
 
     func key(of certificates: [[Byte]]) throws(TLS.Error) -> IETF.RFC.`5280`.SubjectPublicKeyInfo {
-        let entries = client.verification == .unverified ? Array(certificates.prefix(1)) : certificates
-        var chain: [IETF.RFC.`5280`.Certificate] = []
-        chain.reserveCapacity(entries.count)
-        for entry in entries {
-            do throws(ISO.`8824`.`1`.Error) {
-                chain.append(try IETF.RFC.`5280`.Certificate(derEncoded: TLS.Suite.octets(entry)))
-            } catch {
-                throw .certificate(.malformed(error))
-            }
-        }
-        guard let leaf = chain.first else { throw .certificate(.empty) }
         guard case .trusted(let trust) = client.verification else {
-            return leaf.tbsCertificate.subjectPublicKeyInfo
+            return try unverified(certificates).tbsCertificate.subjectPublicKeyInfo
         }
         guard let time = client.time() else { throw .aborted(.internalError) }
         do throws(TLS.Trust.Error) {
-            try trust.validate(chain, for: reference, at: time)
+            return try trust.validate(encoded: certificates, for: reference, at: time).tbsCertificate.subjectPublicKeyInfo
         } catch {
             throw .certificate(error)
         }
-        return leaf.tbsCertificate.subjectPublicKeyInfo
+    }
+
+    func unverified(_ certificates: [[Byte]]) throws(TLS.Error) -> IETF.RFC.`5280`.Certificate {
+        do throws(TLS.Trust.Error) {
+            guard let leaf = try TLS.Trust.chain(Array(certificates.prefix(1))).first else { throw .empty }
+            return leaf
+        } catch {
+            throw .certificate(error)
+        }
     }
 
     mutating func certificateVerify(
