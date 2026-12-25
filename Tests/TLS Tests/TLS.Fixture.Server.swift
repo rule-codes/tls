@@ -181,7 +181,9 @@
                 stdout: .pipe
             )
             return try await Process.Spawn.running(configuration, ending: .init([])) { server throws in
-                var printed = server.output.take()!
+                guard var printed = server.output.take() else {
+                    throw Unavailable(description: "openssl s_server has no standard output")
+                }
                 let port = try await Self.port(of: &printed)
                 let socket = try await Socket.connect(to: .ipv4(.loopback(port: port)), io: IO.platform())
                 let sent = TLS.Fixture.Tape()
