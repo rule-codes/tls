@@ -15,8 +15,8 @@
         @Test(.timeLimit(.minutes(1)))
         func `TLS.Trust.init(certificates:) keeps an anchor of each certificate`() throws {
             let certificates = try Replay.chain()
-            // CEILING: the trust keeps an array of the anchors.
-            Self.record("TLS.Trust.init(certificates:)", expected: 1) {
+            // CEILING: the array of anchors, and the DER parser for the critical extensions of each certificate and for the limits an anchor keeps from them.
+            Self.record("TLS.Trust.init(certificates:)", expected: 12) {
                 Benchmark.consume(TLS.Trust(certificates: certificates))
             }
         }
@@ -49,8 +49,8 @@
             let chain = try Replay.chain()
             let reference = try Replay.reference()
             let time = try #require(Replay.time())
-            // CEILING: the path and the parsed names and signatures of two certificates.
-            Self.record("TLS.Trust.validate(_:for:at:)", expected: 138) {
+            // CEILING: the search for a path, and the DER parser for the extensions, keys and signatures of two certificates.
+            Self.record("TLS.Trust.validate(_:for:at:)", expected: 95) {
                 do { try trust.validate(chain, for: reference, at: time) } catch {}
             }
         }
@@ -88,7 +88,7 @@
             let client = try Replay.client()
             let reference = try Replay.reference()
             // CEILING: the handshake's messages, keys, transcript and the server's chain.
-            await Self.record("TLS.Client.connect(_:to:)", expected: 623) {
+            await Self.record("TLS.Client.connect(_:to:)", expected: 562) {
                 do { Benchmark.consume(try await client.connect(Replay.duplex(), to: reference).negotiated) } catch {}
             }
         }
