@@ -310,6 +310,7 @@ extension TLS.Trust.Test.`Edge Case` {
             let blocked = try #require(IETF.RFC.`5280`.TrustAnchor(try TLS.Fixture.certificate(TLS.Fixture.intermediate)))
             #expect(trust.anchors == [root, added])
             #expect(!trust.anchors.contains(blocked))
+            #expect(trust.distrusted == [try TLS.Fixture.certificate(TLS.Fixture.intermediate)])
         }
     }
 #endif
@@ -460,6 +461,100 @@ extension TLS.Trust.Test.`Edge Case` {
     func `A certificate whose status the trust's lists do not settle is refused`() {
         #expect(throws: TLS.Trust.Error.path(.revocationUndetermined(certificate: 0))) {
             try TLS.Trust.judgeRevocation(with: [])
+        }
+    }
+}
+
+#if os(Linux)
+    extension TLS.Trust.Test.`Edge Case` {
+        static func store(blocking blocked: Swift.String..., bundle: Swift.String) throws -> TLS.Trust {
+            let directory = "/tmp/tls-distrust-\(UInt64.random(in: 0...UInt64.max))"
+            try FileManager.default.createDirectory(atPath: "\(directory)/blocked", withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(atPath: directory) }
+            try bundle.write(toFile: "\(directory)/bundle.crt", atomically: true, encoding: .utf8)
+            try blocked.joined(separator: "\n").write(toFile: "\(directory)/blocked/bad.pem", atomically: true, encoding: .utf8)
+            let store = TLS.Trust.Store(
+                bundles: ["\(directory)/bundle.crt"],
+                blocked: [File.Directory("\(directory)/blocked")]
+            )
+            return try #require(try TLS.Trust.platform(store: store))
+        }
+
+        @Test(.timeLimit(.minutes(1)))
+        func `A chain through an intermediate or to a leaf that the system store blocks is refused`() throws {
+            for blocked in [TLS.Fixture.intermediate, TLS.Fixture.leaf] {
+                let trust = try Self.store(blocking: blocked, bundle: TLS.Fixture.root)
+                #expect(throws: TLS.Trust.Error.distrusted) { try TLS.Trust.Test.validate(trust) }
+            }
+        }
+    }
+#endif
+
+extension TLS.Trust.Test.`Edge Case` {
+    static func validate(_ chain: Swift.String..., distrusting distrusted: Swift.String..., root: Swift.String = TLS.Fixture.distrustRoot) throws {
+        try TLS.Trust(
+            certificates: [try TLS.Fixture.certificate(root)],
+            distrusted: try distrusted.map(TLS.Fixture.certificate)
+        ).validate(
+            try chain.map(TLS.Fixture.certificate),
+            for: .dns(IETF.RFC.`1123`.Domain("server.test")),
+            at: TLS.Fixture.time()
+        )
+    }
+
+    @Test
+    func `A distrusted certificate anywhere on the only path is refused`() throws {
+        try Self.validate(TLS.Fixture.distrustLeaf, TLS.Fixture.distrustIssuer, TLS.Fixture.distrustAuthority, distrusting: TLS.Fixture.root)
+        for distrusted in [TLS.Fixture.distrustLeaf, TLS.Fixture.distrustIssuer, TLS.Fixture.distrustAuthority] {
+            #expect(throws: TLS.Trust.Error.distrusted) {
+                try Self.validate(
+                    TLS.Fixture.distrustLeaf,
+                    TLS.Fixture.distrustIssuer,
+                    TLS.Fixture.distrustAuthority,
+                    distrusting: distrusted
+                )
+            }
+        }
+    }
+
+    @Test
+    func `A second path that avoids the distrusted certificate is taken`() throws {
+        try Self.validate(
+            TLS.Fixture.distrustLeaf,
+            TLS.Fixture.distrustIssuer,
+            TLS.Fixture.distrustAuthority,
+            TLS.Fixture.distrustReissuedIssuer,
+            distrusting: TLS.Fixture.distrustAuthority
+        )
+    }
+
+    @Test
+    func `Another certificate for a distrusted name and key is refused`() throws {
+        #expect(throws: TLS.Trust.Error.distrusted) {
+            try Self.validate(
+                TLS.Fixture.distrustLeaf,
+                TLS.Fixture.distrustReissuedIssuer,
+                distrusting: TLS.Fixture.distrustIssuer
+            )
+        }
+        #expect(throws: TLS.Trust.Error.distrusted) {
+            try Self.validate(
+                TLS.Fixture.leaf,
+                TLS.Fixture.intermediate,
+                distrusting: TLS.Fixture.reissuedLeaf,
+                root: TLS.Fixture.root
+            )
+        }
+    }
+
+    @Test
+    func `A distrusted certificate is no anchor`() throws {
+        #expect(throws: TLS.Trust.Error.unknownIssuer) {
+            try Self.validate(
+                TLS.Fixture.distrustLeaf,
+                TLS.Fixture.distrustReissuedIssuer,
+                distrusting: TLS.Fixture.distrustRoot
+            )
         }
     }
 }

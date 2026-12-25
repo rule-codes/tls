@@ -24,18 +24,31 @@
                 }
             }
             var seen = Set<[UInt8]>()
-            var certificates: [IETF.RFC.`5280`.Certificate] = []
+            var judged: [(certificate: [UInt8], verdict: Verdict)] = []
+            judged.reserveCapacity(candidates.count)
             for certificate in candidates {
                 let data = SecCertificateCopyData(certificate)
                 let bytes = unsafe Array(UnsafeBufferPointer(start: CFDataGetBytePtr(data), count: CFDataGetLength(data)))
-                guard seen.insert(bytes).inserted, trusted(certificate, domains: domains) else { continue }
+                guard seen.insert(bytes).inserted else { continue }
+                judged.append((bytes, verdict(on: certificate, domains: domains)))
+            }
+            return TLS.Trust(judged)
+        }
+
+        internal init(_ judged: [(certificate: [UInt8], verdict: Verdict)]) {
+            var trusted: [IETF.RFC.`5280`.Certificate] = []
+            var distrusted: [IETF.RFC.`5280`.Certificate] = []
+            trusted.reserveCapacity(judged.count)
+            for entry in judged where entry.verdict != .unstated {
+                let certificate: IETF.RFC.`5280`.Certificate
                 do throws(ISO.`8824`.`1`.Error) {
-                    certificates.append(try IETF.RFC.`5280`.Certificate(derEncoded: bytes))
+                    certificate = try IETF.RFC.`5280`.Certificate(derEncoded: entry.certificate)
                 } catch {
                     continue
                 }
+                if entry.verdict == .trusted { trusted.append(certificate) } else { distrusted.append(certificate) }
             }
-            return TLS.Trust(certificates: certificates)
+            self.init(certificates: trusted, distrusted: distrusted)
         }
 
         internal struct Setting: Equatable {
@@ -43,20 +56,20 @@
             var result: UInt32?
         }
 
-        internal static func verdict(_ entries: [Setting]) -> Bool {
-            if entries.isEmpty { return true }
-            var trusted = false
+        internal static func verdict(_ entries: [Setting]) -> Verdict {
+            if entries.isEmpty { return .trusted }
+            var verdict = Verdict.unstated
             for entry in entries where entry.ssl {
                 switch SecTrustSettingsResult(rawValue: entry.result ?? SecTrustSettingsResult.trustRoot.rawValue) {
-                case .deny: return false
-                case .trustRoot, .trustAsRoot: trusted = true
+                case .deny: return .distrusted
+                case .trustRoot, .trustAsRoot: verdict = .trusted
                 default: continue
                 }
             }
-            return trusted
+            return verdict
         }
 
-        private static func trusted(_ certificate: SecCertificate, domains: [SecTrustSettingsDomain]) -> Bool {
+        private static func verdict(on certificate: SecCertificate, domains: [SecTrustSettingsDomain]) -> Verdict {
             for domain in domains {
                 var settings: CFArray?
                 guard unsafe SecTrustSettingsCopyTrustSettings(certificate, domain, &settings) == errSecSuccess, let settings
@@ -75,7 +88,7 @@
                 }
                 return verdict(entries)
             }
-            return true
+            return .trusted
         }
     }
 #endif

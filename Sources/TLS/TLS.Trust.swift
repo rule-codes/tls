@@ -11,6 +11,8 @@ extension TLS {
     public struct Trust: Sendable, Hashable {
         public let anchors: [IETF.RFC.`5280`.TrustAnchor]
 
+        public var distrusted: [IETF.RFC.`5280`.Certificate]
+
         public var pins: [Pin]
 
         public var policy: IETF.RFC.`5280`.Path.Policy
@@ -19,11 +21,13 @@ extension TLS {
 
         public init(
             anchors: [IETF.RFC.`5280`.TrustAnchor],
+            distrusted: [IETF.RFC.`5280`.Certificate] = [],
             pins: [Pin] = [],
             policy: IETF.RFC.`5280`.Path.Policy = IETF.RFC.`5280`.Path.Policy(),
             revocation: IETF.RFC.`5280`.Revocation? = nil
         ) {
             self.anchors = anchors
+            self.distrusted = distrusted
             self.pins = pins
             self.policy = policy
             self.revocation = revocation
@@ -32,8 +36,8 @@ extension TLS {
 }
 
 extension TLS.Trust {
-    public init(certificates: [IETF.RFC.`5280`.Certificate]) {
-        self.init(anchors: certificates.compactMap { IETF.RFC.`5280`.TrustAnchor($0) })
+    public init(certificates: [IETF.RFC.`5280`.Certificate], distrusted: [IETF.RFC.`5280`.Certificate] = []) {
+        self.init(anchors: certificates.compactMap { IETF.RFC.`5280`.TrustAnchor($0) }, distrusted: distrusted)
     }
 }
 
@@ -85,19 +89,16 @@ extension TLS.Trust {
         }
         let added = store.added.flatMap { certificates(in: $0) }.compactMap { IETF.RFC.`5280`.TrustAnchor($0) }
         guard base != nil || !added.isEmpty else { return nil }
-        let blocked = store.blocked.flatMap { certificates(in: $0) }.map { IETF.RFC.`5280`.TrustAnchor(subject: $0) }
-        let isBlocked = { (anchor: IETF.RFC.`5280`.TrustAnchor) in
-            blocked.contains(IETF.RFC.`5280`.TrustAnchor(name: anchor.name, subjectPublicKeyInfo: anchor.subjectPublicKeyInfo))
-        }
+        let blocked = TLS.Trust(anchors: [], distrusted: store.blocked.flatMap { certificates(in: $0) })
         var anchors: [IETF.RFC.`5280`.TrustAnchor] = []
         anchors.reserveCapacity((base?.count ?? 0) + added.count)
-        for anchor in base ?? [] where !isBlocked(anchor) && !anchors.contains(anchor) {
+        for anchor in base ?? [] where !blocked.distrusts(anchor) && !anchors.contains(anchor) {
             anchors.append(anchor)
         }
-        for anchor in added where !isBlocked(anchor) && !anchors.contains(anchor) {
+        for anchor in added where !blocked.distrusts(anchor) && !anchors.contains(anchor) {
             anchors.append(anchor)
         }
-        return TLS.Trust(anchors: anchors)
+        return TLS.Trust(anchors: anchors, distrusted: blocked.distrusted)
     }
 
     static func contents(of location: Swift.String) throws(Failure) -> [Byte] {
@@ -182,6 +183,20 @@ extension TLS.Trust {
 }
 
 extension TLS.Trust {
+    func distrusts(_ name: IETF.RFC.`5280`.Name, with key: IETF.RFC.`5280`.SubjectPublicKeyInfo) -> Bool {
+        distrusted.contains { $0.tbsCertificate.subjectPublicKeyInfo == key && $0.tbsCertificate.subject.matches(name) }
+    }
+
+    func distrusts(_ certificate: IETF.RFC.`5280`.Certificate) -> Bool {
+        distrusts(certificate.tbsCertificate.subject, with: certificate.tbsCertificate.subjectPublicKeyInfo)
+    }
+
+    func distrusts(_ anchor: IETF.RFC.`5280`.TrustAnchor) -> Bool {
+        distrusts(anchor.name, with: anchor.subjectPublicKeyInfo)
+    }
+}
+
+extension TLS.Trust {
     public static let depth = 10
 
     public func validate(
@@ -190,6 +205,7 @@ extension TLS.Trust {
         at time: IETF.RFC.`5280`.Time
     ) throws(Error) {
         guard let leaf = chain.first else { throw .empty }
+        guard !distrusts(leaf) else { throw .distrusted }
         try Self.identify(leaf, as: reference)
         try Self.authorizeServer(leaf)
         guard TLS.Signature.supports(leaf.tbsCertificate.subjectPublicKeyInfo) else { throw .unsupported }
@@ -199,9 +215,10 @@ extension TLS.Trust {
         var seen: [Key] = []
         var unreadable: TLS.Trust.Error?
         var misused = false
+        let intermediates = chain.dropFirst().filter { !distrusts($0) }
         let builder = IETF.RFC.`4158`.Builder(
-            anchors: anchors,
-            intermediates: [IETF.RFC.`5280`.Certificate](chain.dropFirst()),
+            anchors: distrusted.isEmpty ? anchors : anchors.filter { !distrusts($0) },
+            intermediates: intermediates,
             limits: IETF.RFC.`4158`.Limits(certificates: Cardinal(UInt(Self.depth))),
             policy: policy,
             revocation: revocation
@@ -233,6 +250,7 @@ extension TLS.Trust {
             if let unreadable { throw unreadable }
             guard seen.isEmpty else { throw .unpinned(seen: seen) }
             guard !misused else { throw .purpose }
+            guard intermediates.count == chain.dropFirst().count else { throw .distrusted }
             switch error {
             case .issuer, .refused: throw .unknownIssuer
             case .path(let failure): throw .path(failure)

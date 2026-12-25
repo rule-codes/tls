@@ -93,26 +93,43 @@
     extension TLS.Trust.Test.Settings {
         @Test
         func `A certificate with no settings entry is trusted`() {
-            #expect(TLS.Trust.verdict([]))
+            #expect(TLS.Trust.verdict([]) == .trusted)
         }
 
         @Test
         func `A certificate the administrator distrusts is refused`() {
             let trust = SecTrustSettingsResult.trustRoot.rawValue
             let deny = SecTrustSettingsResult.deny.rawValue
-            #expect(!TLS.Trust.verdict([.init(ssl: true, result: trust), .init(ssl: true, result: deny)]))
-            #expect(!TLS.Trust.verdict([.init(ssl: true, result: deny)]))
+            #expect(TLS.Trust.verdict([.init(ssl: true, result: trust), .init(ssl: true, result: deny)]) == .distrusted)
+            #expect(TLS.Trust.verdict([.init(ssl: true, result: deny)]) == .distrusted)
         }
 
         @Test
         func `A distrust for another policy leaves the certificate trusted`() {
             let deny = SecTrustSettingsResult.deny.rawValue
-            #expect(TLS.Trust.verdict([.init(ssl: false, result: deny), .init(ssl: true, result: nil)]))
+            #expect(TLS.Trust.verdict([.init(ssl: false, result: deny), .init(ssl: true, result: nil)]) == .trusted)
         }
 
         @Test
         func `Settings for other policies only do not trust`() {
-            #expect(!TLS.Trust.verdict([.init(ssl: false, result: nil)]))
+            #expect(TLS.Trust.verdict([.init(ssl: false, result: nil)]) == .unstated)
+        }
+
+        @Test
+        func `A chain through a certificate the administrator distrusts is refused`() throws {
+            for pem in [TLS.Trust.Test.Rijksoverheid.leaf, TLS.Trust.Test.Rijksoverheid.intermediate] {
+                let certificate = [UInt8](try IETF.RFC.`7468`.Message(ascii: pem).contents)
+                #expect(TLS.Trust([(certificate, .unstated)]) == TLS.Trust(anchors: []))
+                var trust = try #require(TLS.Trust.system())
+                trust.distrusted += TLS.Trust([(certificate, .distrusted)]).distrusted
+                #expect(throws: TLS.Trust.Error.distrusted) {
+                    try trust.validate(
+                        TLS.Trust.Test.Rijksoverheid.chain(),
+                        for: .dns(IETF.RFC.`1123`.Domain("www.rijksoverheid.nl")),
+                        at: TLS.Trust.Test.Rijksoverheid.time()
+                    )
+                }
+            }
         }
     }
 
