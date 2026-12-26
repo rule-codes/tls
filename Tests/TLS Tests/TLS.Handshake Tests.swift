@@ -7,7 +7,6 @@ import Testing
 @testable import TLS
 
 @Suite struct `TLS.Handshake Tests` {
-    typealias Hello = IETF.RFC.`9846`.Handshake.ServerHello
     typealias Extension = IETF.RFC.`9846`.Extension
 
     static let session = [UInt8](0x20...0x3F).map { Byte($0) }
@@ -28,8 +27,8 @@ import Testing
         echo: [Byte],
         suite: IETF.RFC.`9846`.CipherSuite = .aes128GcmSha256,
         _ extensions: [Extension.Data]
-    ) throws -> Hello {
-        try Hello(
+    ) throws -> IETF.RFC.`9846`.Handshake.ServerHello {
+        try IETF.RFC.`9846`.Handshake.ServerHello(
             legacyVersion: version,
             random: [Byte](repeating: Byte(0x5A as UInt8), count: 32),
             legacySessionIDEcho: echo,
@@ -117,9 +116,9 @@ extension `TLS.Handshake Tests` {
         suite: IETF.RFC.`9846`.CipherSuite = .aes128GcmSha256,
         _ extensions: [Extension.Data]
     ) throws -> IETF.RFC.`9846`.Handshake.Message {
-        try Hello(
+        try IETF.RFC.`9846`.Handshake.ServerHello(
             legacyVersion: .tls1_2,
-            random: Hello.helloRetryRequestRandom,
+            random: IETF.RFC.`9846`.Handshake.ServerHello.helloRetryRequestRandom,
             legacySessionIDEcho: session,
             cipherSuite: suite,
             extensions: extensions
