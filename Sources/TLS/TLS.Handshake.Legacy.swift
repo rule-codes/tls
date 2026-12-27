@@ -1,3 +1,4 @@
+internal import CPU
 internal import IETF_RFC_5246
 internal import IETF_RFC_5280
 internal import IETF_RFC_5289
@@ -203,7 +204,12 @@ extension TLS.Handshake {
         } catch {
             throw .aborted(.illegalParameter)
         }
-        let secret = try shares.secret(with: server)
+        var secret = try shares.secret(with: server)
+        var input = TLS.Suite.bytes(secret)
+        defer {
+            CPU.Secret.wipe(&secret)
+            CPU.Secret.wipe(&input)
+        }
         guard let point = try shares.entries().first(where: { $0.group == params.namedCurve })?.keyExchange else {
             throw .aborted(.internalError)
         }
@@ -224,7 +230,7 @@ extension TLS.Handshake {
             throw .aborted(.internalError)
         }
         let primary = IETF.RFC.`7627`.masterSecret(
-            preMasterSecret: TLS.Suite.bytes(secret),
+            preMasterSecret: input,
             sessionHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )

@@ -1,3 +1,4 @@
+internal import CPU
 internal import Cardinal
 internal import IETF_RFC_5288
 internal import IETF_RFC_9846
@@ -12,10 +13,15 @@ extension TLS {
 
         init(secret: [Byte]) throws(TLS.Error) {
             do {
-                let key = try IETF.RFC.`9846`.KeySchedule.writeKey(TLS.Suite.witness, secret: secret, keyLength: TLS.Suite.keyLength)
+                var key = try IETF.RFC.`9846`.KeySchedule.writeKey(TLS.Suite.witness, secret: secret, keyLength: TLS.Suite.keyLength)
+                var octets = TLS.Suite.octets(key)
+                defer {
+                    CPU.Secret.wipe(&key)
+                    CPU.Secret.wipe(&octets)
+                }
                 let iv = try IETF.RFC.`9846`.KeySchedule.writeIV(TLS.Suite.witness, secret: secret, ivLength: TLS.Suite.ivLength)
-                self.gcm = NIST.SP.`800`.`38D`.GCM(key: try NIST.FIPS.`197`.Key(TLS.Suite.octets(key)))
-                self.form = .tls1_3(iv: iv, secret: secret)
+                self.gcm = NIST.SP.`800`.`38D`.GCM(key: try NIST.FIPS.`197`.Key(octets))
+                self.form = .tls1_3(iv: iv, secret: CPU.Secret.Buffer(copying: secret))
             } catch {
                 throw .aborted(.internalError)
             }
@@ -23,7 +29,9 @@ extension TLS {
 
         init(key: [Byte], salt: [Byte]) throws(TLS.Error) {
             do {
-                self.gcm = NIST.SP.`800`.`38D`.GCM(key: try NIST.FIPS.`197`.Key(TLS.Suite.octets(key)))
+                var octets = TLS.Suite.octets(key)
+                defer { CPU.Secret.wipe(&octets) }
+                self.gcm = NIST.SP.`800`.`38D`.GCM(key: try NIST.FIPS.`197`.Key(octets))
                 self.form = .tls1_2(salt: salt)
             } catch {
                 throw .aborted(.internalError)
@@ -36,14 +44,18 @@ extension TLS.Cipher {
 
     var secret: [Byte]? {
         guard case .tls1_3(_, let secret) = form else { return nil }
-        return secret
+        return secret.elements
     }
 
     func next() throws(TLS.Error) -> Self {
-        guard let secret else { throw .aborted(.unexpectedMessage) }
-        let next: [Byte]
+        guard var current = secret else { throw .aborted(.unexpectedMessage) }
+        var next: [Byte] = []
+        defer {
+            CPU.Secret.wipe(&current)
+            CPU.Secret.wipe(&next)
+        }
         do throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) {
-            next = try IETF.RFC.`9846`.KeySchedule.nextApplicationTrafficSecret(TLS.Suite.witness, secret: secret)
+            next = try IETF.RFC.`9846`.KeySchedule.nextApplicationTrafficSecret(TLS.Suite.witness, secret: current)
         } catch {
             throw .aborted(.internalError)
         }

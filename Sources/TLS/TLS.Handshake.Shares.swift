@@ -1,3 +1,4 @@
+internal import CPU
 internal import IETF_RFC_7748
 internal import IETF_RFC_9846
 internal import NIST_FIPS_186
@@ -5,7 +6,7 @@ internal import NIST_SP_800_56A
 
 extension TLS.Handshake {
     struct Shares {
-        let x25519: InlineArray<32, UInt8>
+        let x25519: CPU.Secret.Held<InlineArray<32, UInt8>>
         let p256: NIST.FIPS.`186`.ECDSA.P256.PrivateKey
     }
 }
@@ -19,7 +20,7 @@ extension TLS.Handshake.Shares {
     func entries() throws(TLS.Error) -> [IETF.RFC.`9846`.Extension.KeyShare.Entry] {
         do throws(IETF.RFC.`9846`.Extension.KeyShare.Error) {
             return [
-                try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: .x25519, keyExchange: TLS.Suite.bytes(X25519.publicKey(for: x25519))),
+                try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: .x25519, keyExchange: TLS.Suite.bytes(X25519.publicKey(for: x25519.value))),
                 try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: .secp256r1, keyExchange: TLS.Suite.bytes(p256.publicKey.uncompressed)),
             ]
         } catch {
@@ -32,10 +33,11 @@ extension TLS.Handshake.Shares {
         switch share.group {
         case .x25519:
             guard octets.count == 32,
-                let shared = X25519.sharedSecret(privateKey: x25519, publicKey: InlineArray { octets[$0] })
+                var shared = X25519.sharedSecret(privateKey: x25519.value, publicKey: InlineArray { octets[$0] })
             else {
                 throw .aborted(.illegalParameter)
             }
+            defer { CPU.Secret.wipe(&shared) }
             return shared.indices.map { shared[$0] }
 
         case .secp256r1:
@@ -57,10 +59,12 @@ extension TLS.Handshake {
         var span = x25519.mutableSpan
         try fill(&span)
         _ = consume span
+        defer { CPU.Secret.wipe(&x25519) }
         while true {
-            let scalar = try random(32)
+            var scalar = try random(32)
+            defer { CPU.Secret.wipe(&scalar) }
             do throws(NIST.FIPS.`186`.ECDSA.P256.Error) {
-                return Shares(x25519: x25519, p256: try Shares.P256.PrivateKey(rawRepresentation: scalar))
+                return Shares(x25519: CPU.Secret.Held(x25519), p256: try Shares.P256.PrivateKey(rawRepresentation: scalar))
             } catch {
                 continue
             }

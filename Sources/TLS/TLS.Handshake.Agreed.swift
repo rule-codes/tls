@@ -11,8 +11,8 @@ internal import Stream
 
 extension TLS.Handshake {
     struct Agreed {
-        let secret: [Byte]
-        let client: [Byte]
-        let server: [Byte]
+        var secret: [Byte]
+        var client: [Byte]
+        var server: [Byte]
     }
 }

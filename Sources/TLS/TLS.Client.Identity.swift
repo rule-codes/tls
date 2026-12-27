@@ -1,3 +1,4 @@
+internal import CPU
 internal import IETF_RFC_5480
 internal import IETF_RFC_5915
 internal import IETF_RFC_5958
@@ -109,7 +110,8 @@ extension TLS.Client.Identity {
                 continue
             }
             guard curve == .secp256r1 else { throw .unsupported(.curve(curve)) }
-            let octets = Array(repeating: 0, count: max(0, 32 - key.privateKey.count)) + key.privateKey
+            var octets = Array(repeating: 0, count: max(0, 32 - key.privateKey.count)) + key.privateKey
+            defer { CPU.Secret.wipe(&octets) }
             do throws(NIST.FIPS.`186`.ECDSA.P256.Error) {
                 return try NIST.FIPS.`186`.ECDSA.P256.PrivateKey(rawRepresentation: octets)
             } catch {
