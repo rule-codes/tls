@@ -412,6 +412,7 @@ extension TLS.Handshake {
         } catch {
             throw .aborted(.decodeError)
         }
+        guard request.certificateRequestContext.isEmpty else { throw .aborted(.illegalParameter) }
         if let data = request.extensions.first(where: { $0.type == .certificateAuthorities }) {
             do throws(IETF.RFC.`9846`.Extension.CertificateAuthorities.Error) {
                 _ = try IETF.RFC.`9846`.Extension.CertificateAuthorities(binary: data.data)

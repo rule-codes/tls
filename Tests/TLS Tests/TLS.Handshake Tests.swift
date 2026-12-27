@@ -138,6 +138,16 @@ import Testing
         #expect(throws: Never.self) { try handshake.legacy(hello) }
     }
 
+    @Test func `a certificate request with a context during the handshake is refused`() throws {
+        let handshake = try Self.handshake()
+        let algorithms = try Extension.SignatureAlgorithms(supportedSignatureAlgorithms: [.ecdsaSecp256r1Sha256]).extensionData
+        func request(_ context: [Byte]) throws -> IETF.RFC.`9846`.Handshake.Message {
+            try IETF.RFC.`9846`.Handshake.CertificateRequest(certificateRequestContext: context, extensions: [algorithms]).message
+        }
+        #expect(throws: TLS.Error.aborted(.illegalParameter)) { try handshake.certificateRequest(request([Byte(1 as UInt8)])) }
+        #expect(throws: Never.self) { try handshake.certificateRequest(request([])) }
+    }
+
     @Test func `a certificate whose key usage leaves signatures out is refused`() throws {
         let handshake = try Self.handshake()
         func octets(_ pem: Swift.String) throws -> [Byte] { try IETF.RFC.`7468`.Message(ascii: pem).contents.map { Byte($0) } }

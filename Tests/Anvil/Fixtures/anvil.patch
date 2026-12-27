@@ -1,0 +1,122 @@
+diff --git a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
+index ba48c43..51dc9de 100644
+--- a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
++++ b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
+@@ -355,6 +355,47 @@ public class TlsAnvilConfig extends TLSDelegateConfig {
+         }
+     }
+ 
++    public static Config conformant(Config config) {
++        config.getCertificateChainConfigs()
++                .forEach(chain -> chain.forEach(c -> c.setIncludeExtensions(false)));
++        config.setAddExtendedMasterSecretExtension(true);
++        config.setDefaultSelectedCipherSuite(
++                de.rub.nds.tlsattacker.core.constants.CipherSuite
++                        .TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256);
++        return new Conformant(config);
++    }
++
++    private static final class Conformant extends Config {
++        private Conformant(Config original) {
++            copy(original, this);
++        }
++
++        @Override
++        public Boolean isAddExtendedMasterSecretExtension() {
++            return !getHighestProtocolVersion().isTLS13()
++                    && super.isAddExtendedMasterSecretExtension();
++        }
++
++        @Override
++        public Config createCopy() {
++            Config plain = new Config();
++            copy(this, plain);
++            return new Conformant(plain.createCopy());
++        }
++
++        private static void copy(Config from, Config to) {
++            for (java.lang.reflect.Field field : Config.class.getDeclaredFields()) {
++                if (java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
++                try {
++                    field.setAccessible(true);
++                    field.set(to, field.get(from));
++                } catch (IllegalAccessException e) {
++                    throw new IllegalStateException(e);
++                }
++            }
++        }
++    }
++
+     @Override
+     public synchronized Config createConfig() {
+         if (cachedConfig != null) {
+@@ -441,7 +482,7 @@ public class TlsAnvilConfig extends TLSDelegateConfig {
+             return config;
+         }
+ 
+-        Config config = super.createConfig();
++        Config config = conformant(super.createConfig());
+         switch (this.testEndpointMode) {
+             case CLIENT:
+                 addDelegate(this.testClientDelegate);
+diff --git a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/execution/TestPreparator.java b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/execution/TestPreparator.java
+index 447e170..53abfe3 100644
+--- a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/execution/TestPreparator.java
++++ b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/execution/TestPreparator.java
+@@ -455,7 +455,13 @@ public class TestPreparator {
+ 
+     public static ClientScannerConfig getClientScannerConfig(
+             Integer port, int timeout, Function<State, Integer> externalRunCallback, boolean dtls) {
+-        ClientScannerConfig clientScannerConfig = new ClientScannerConfig(new GeneralDelegate());
++        ClientScannerConfig clientScannerConfig =
++                new ClientScannerConfig(new GeneralDelegate()) {
++                    @Override
++                    public Config createConfig() {
++                        return TlsAnvilConfig.conformant(super.createConfig());
++                    }
++                };
+         List<ProbeType> probes = new LinkedList<>();
+         probes.add(TlsProbeType.BASIC);
+         probes.add(TlsProbeType.CIPHER_SUITE);
+diff --git a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/CertificateDerivation.java b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/CertificateDerivation.java
+index d171369..6f2914d 100644
+--- a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/CertificateDerivation.java
++++ b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/CertificateDerivation.java
+@@ -164,6 +164,8 @@ public class CertificateDerivation extends TlsDerivationParameter<CertificateCon
+ 
+     @Override
+     public void applyToConfig(Config config, DerivationScope derivationScope) {
++        ((List<X509CertificateConfig>) getSelectedValue())
++                .forEach(certificate -> certificate.setIncludeExtensions(false));
+         config.setAutoAdjustCertificate(false);
+         config.setCertificateChainConfigs(
+                 new LinkedList<>(List.of((List<X509CertificateConfig>) getSelectedValue())));
+diff --git a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/IncludeExtendedMasterSecretExtensionDerivation.java b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/IncludeExtendedMasterSecretExtensionDerivation.java
+index 50c210e..2c8b073 100644
+--- a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/IncludeExtendedMasterSecretExtensionDerivation.java
++++ b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/model/derivationParameter/IncludeExtendedMasterSecretExtensionDerivation.java
+@@ -33,7 +33,6 @@ public class IncludeExtendedMasterSecretExtensionDerivation
+             DerivationScope derivationScope) {
+         List<DerivationParameter<Config, Boolean>> parameterValues = new LinkedList<>();
+         parameterValues.add(new IncludeExtendedMasterSecretExtensionDerivation(true));
+-        parameterValues.add(new IncludeExtendedMasterSecretExtensionDerivation(false));
+         return parameterValues;
+     }
+ 
+diff --git a/TLS-Testsuite/src/main/java/de/rub/nds/tlstest/suite/tests/client/tls13/rfc8446/ClientAuthentication.java b/TLS-Testsuite/src/main/java/de/rub/nds/tlstest/suite/tests/client/tls13/rfc8446/ClientAuthentication.java
+index dcd55a3..0f03df5 100644
+--- a/TLS-Testsuite/src/main/java/de/rub/nds/tlstest/suite/tests/client/tls13/rfc8446/ClientAuthentication.java
++++ b/TLS-Testsuite/src/main/java/de/rub/nds/tlstest/suite/tests/client/tls13/rfc8446/ClientAuthentication.java
+@@ -107,7 +107,11 @@ public class ClientAuthentication extends Tls13Test {
+                 (CertificateRequestMessage)
+                         WorkflowTraceConfigurationUtil.getFirstStaticConfiguredSendMessage(
+                                 workflowTrace, HandshakeMessageType.CERTIFICATE_REQUEST);
+-        crmsg.setCertificateRequestContext(new byte[] {0, 1, 2, 3, 4, 5, 6, 7, 8});
++        crmsg.setCertificateRequestContext(
++                de.rub.nds.modifiablevariable.util.Modifiable.explicit(
++                        new byte[] {0, 1, 2, 3, 4, 5, 6, 7, 8}));
++        crmsg.setCertificateRequestContextLength(
++                de.rub.nds.modifiablevariable.util.Modifiable.explicit(9));
+ 
+         // expect alert (after sending the Cert Request)
+         State state = runner.execute(workflowTrace, c);

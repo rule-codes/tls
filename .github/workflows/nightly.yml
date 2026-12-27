@@ -1,0 +1,30 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/nightly.yml
+      - Tests/Anvil/**
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+
+jobs:
+  ci:
+    if: ${{ !github.event.repository.private }}
+    name: nightly / matrix
+    uses: rule-codes/.github/.github/workflows/swift-ci.yml@main
+    with:
+      extra-name: TLS-Anvil
+      extra-command: >-
+        apt-get update && apt-get install --yes git openjdk-21-jdk-headless maven &&
+        swift test -c release --package-path Tests/Anvil
