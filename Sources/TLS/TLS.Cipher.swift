@@ -102,7 +102,7 @@ extension TLS.Cipher {
         switch form {
         case .tls1_3(let iv, _):
             guard type == .applicationData else { throw .aborted(.unexpectedMessage) }
-            guard fragment.count > TLS.Suite.tagLength else { throw .aborted(.decodeError) }
+            guard fragment.count >= TLS.Suite.tagLength else { throw .aborted(.decodeError) }
             let plaintext: [UInt8]
             do {
                 let header = try IETF.RFC.`9846`.Record.Protection.additionalData(length: Cardinal(UInt(fragment.count)))

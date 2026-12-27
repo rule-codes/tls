@@ -84,7 +84,13 @@
     "TrailingDataWithFinished-Client-TLS1",
     "TrailingDataWithFinished-Client-TLS11",
     "UnsolicitedServerNameAck-TLS-TLS1",
-    "UnsolicitedServerNameAck-TLS-TLS11"
+    "UnsolicitedServerNameAck-TLS-TLS11",
+    "MinimumVersion-Client-TLS1-TLS1-TLS",
+    "MinimumVersion-Client-TLS1-TLS11-TLS",
+    "MinimumVersion-Client-TLS11-TLS11-TLS",
+    "MinimumVersion-Client2-TLS1-TLS1-TLS",
+    "MinimumVersion-Client2-TLS1-TLS11-TLS",
+    "MinimumVersion-Client2-TLS11-TLS11-TLS"
   ],
   "The suite, group or signature scheme of this case is not offered.": [
     "BadCBCPadding",
@@ -98,12 +104,6 @@
     "HelloRetryRequestCurveMismatch-TLS13",
     "HelloRetryRequestVersionMismatch-TLS13",
     "MaxCBCPadding",
-    "MinimumVersion-Client-TLS1-TLS1-TLS",
-    "MinimumVersion-Client-TLS1-TLS11-TLS",
-    "MinimumVersion-Client-TLS11-TLS11-TLS",
-    "MinimumVersion-Client2-TLS1-TLS1-TLS",
-    "MinimumVersion-Client2-TLS1-TLS11-TLS",
-    "MinimumVersion-Client2-TLS11-TLS11-TLS",
     "PartialServerHelloWithHelloRetryRequest",
     "PointFormat-Client-Missing",
     "PostQuantumEnabledByDefaultInClients",
@@ -213,10 +213,6 @@
     "TLS13-OnlyPadding-TLS",
     "UnencryptedEncryptedExtensions",
     "Verify-ServerAuth-SignatureType-TLS13"
-  ],
-  "The client does not read the authorities that a server names when it asks for a certificate, so it does not refuse a malformed list.": [
-    "ExtensionTrailingData-CertificateAuthorities-Client-TLS-TLS13",
-    "RejectEmptyCertificateAuthorities-Client-TLS-TLS13"
   ],
   "The client answers with no certificate where the server takes no scheme of its key; BoringSSL ends the handshake.": [
     "Client-SignDefault-ECDSA_SHA1-TLS13"

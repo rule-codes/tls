@@ -139,6 +139,21 @@ extension `TLS.Connection Tests` {
         #expect(await Self.refusal(of: &pair.second.reader) == (isRead ? nil : .aborted(.unexpectedMessage)))
     }
 
+    @Test func `a record that opens to nothing has no content type`() throws {
+        var cipher = try Self.cipher(1)
+        guard case .tls1_3(let iv, _) = cipher.form else { throw TLS.Error.aborted(.internalError) }
+        let header = try IETF.RFC.`9846`.Record.Protection.additionalData(length: Cardinal(UInt(TLS.Suite.tagLength)))
+        let nonce = try IETF.RFC.`9846`.Record.Protection.nonce(writeIV: iv, sequenceNumber: 0)
+        let box = try cipher.gcm.encrypt(
+            [],
+            initializationVector: TLS.Suite.octets(nonce),
+            authenticating: TLS.Suite.octets(header)
+        )
+        #expect(throws: TLS.Error.aborted(.unexpectedMessage)) {
+            _ = try cipher.open(TLS.Suite.bytes(box.tag), type: .applicationData)
+        }
+    }
+
     @Test func `a limited number of key updates may pass without data`() async throws {
         var pair = try Self.pair()
         for _ in 0..<33 {

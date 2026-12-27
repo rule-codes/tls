@@ -41,6 +41,25 @@ import Testing
         Extension.SupportedVersions.ServerHello(selectedVersion: .tls1_3).extensionData
     }
 
+    @Test(
+        arguments: [
+            ([0, 4, 0, 2, 0x30, 0], true),
+            ([0, 0], false),
+            ([0, 4, 0, 2, 0x30, 0, 0], false),
+        ] as [([UInt8], Bool)]
+    )
+    func `a list of certificate authorities is read, though no certificate is chosen by it`(body: [UInt8], isRead: Bool) throws {
+        let handshake = try Self.handshake()
+        let request = try IETF.RFC.`9846`.Handshake.CertificateRequest(
+            extensions: [Extension.Data(type: .certificateAuthorities, data: body.map { Byte($0) })]
+        ).message
+        guard isRead else {
+            #expect(throws: TLS.Error.aborted(.decodeError)) { try handshake.certificateRequest(request) }
+            return
+        }
+        #expect(throws: Never.self) { try handshake.certificateRequest(request) }
+    }
+
     @Test func `a TLS 1.3 server that does not echo the session identifier is refused`() throws {
         var handshake = try Self.handshake()
         #expect(throws: TLS.Error.aborted(.illegalParameter)) { try handshake.serverHello(Self.hello(echo: [], [Self.modern()]).message) }

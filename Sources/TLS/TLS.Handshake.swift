@@ -378,11 +378,20 @@ extension TLS.Handshake {
     func certificateRequest(
         _ message: IETF.RFC.`9846`.Handshake.Message
     ) throws(TLS.Error) -> IETF.RFC.`9846`.Handshake.CertificateRequest {
+        let request: IETF.RFC.`9846`.Handshake.CertificateRequest
         do throws(IETF.RFC.`9846`.Handshake.CertificateRequest.Error) {
-            return try IETF.RFC.`9846`.Handshake.CertificateRequest(binary: message.body)
+            request = try IETF.RFC.`9846`.Handshake.CertificateRequest(binary: message.body)
         } catch {
             throw .aborted(.decodeError)
         }
+        if let data = request.extensions.first(where: { $0.type == .certificateAuthorities }) {
+            do throws(IETF.RFC.`9846`.Extension.CertificateAuthorities.Error) {
+                _ = try IETF.RFC.`9846`.Extension.CertificateAuthorities(binary: data.data)
+            } catch {
+                throw .aborted(.decodeError)
+            }
+        }
+        return request
     }
 
     func schemes(
