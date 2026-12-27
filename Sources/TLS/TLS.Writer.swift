@@ -21,20 +21,20 @@ extension TLS.Writer: Sendable where Below: Sendable & ~Copyable {}
 
 extension TLS.Writer: Stream.Writer where Below: ~Copyable {
     public mutating func write(_ bytes: Span<Byte>) async throws(TLS.Failure<Below.Failure>) {
-        var offset = 0
-        while offset < bytes.count {
-            let end = min(offset + Self.piece, bytes.count)
-            try await transmit(try data(bytes.extracting(offset..<end)))
-            offset = end
+        var rest = bytes
+        while !rest.isEmpty {
+            try await transmit(try data(Self.piece(from: &rest)))
         }
     }
 
     public consuming func finish(_ bytes: Span<Byte>, _ end: Void) async throws(TLS.Failure<Below.Failure>) {
-        let last = (bytes.indices.last ?? 0) / Self.piece * Self.piece
+        var rest = bytes
         var sealed: [Byte] = []
         do throws(TLS.Failure<Below.Failure>) {
-            try await write(bytes.extracting(..<last))
-            sealed = try data(bytes.extracting(last...))
+            while rest.count > TLS.Record.longest {
+                try await transmit(try data(Self.piece(from: &rest)))
+            }
+            sealed = try data(Self.piece(from: &rest))
             sealed += try TLS.Failure<Below.Failure>.lifting { () throws(TLS.Error) in
                 try seal(IETF.RFC.`9846`.Alert.closeNotify.bytes, type: .alert)
             }
@@ -58,21 +58,27 @@ extension TLS.Writer: Stream.Writer where Below: ~Copyable {
 }
 
 extension TLS.Writer where Below: ~Copyable {
-    static var piece: Int { IETF.RFC.`9846`.Record.Limits.maxPlaintextLength }
-
     mutating func send(_ message: [Byte], type: IETF.RFC.`9846`.ContentType = .handshake) async throws(TLS.Failure<Below.Failure>) {
         var sealed: [Byte] = []
-        for start in stride(from: 0, to: message.count, by: Self.piece) {
-            let piece = Array(message[start..<min(start + Self.piece, message.count)])
+        var rest = message[...]
+        while !rest.isEmpty {
+            let piece = Array(rest.prefix(TLS.Record.longest))
+            rest = rest.dropFirst(TLS.Record.longest)
             sealed += try TLS.Failure<Below.Failure>.lifting { () throws(TLS.Error) in try seal(piece, type: type) }
         }
         try await transmit(sealed)
     }
 
-    private mutating func data(_ bytes: Span<Byte>) throws(TLS.Failure<Below.Failure>) -> [Byte] {
+    @_lifetime(rest: copy rest)
+    private static func piece(from rest: inout Span<Byte>) -> [Byte] {
+        let first = rest.extracting(first: TLS.Record.longest)
+        rest = rest.extracting(droppingFirst: TLS.Record.longest)
+        return (0..<first.count).map { first[$0] }
+    }
+
+    private mutating func data(_ piece: [Byte]) throws(TLS.Failure<Below.Failure>) -> [Byte] {
         guard !broken else { throw .right(.cut) }
         if let fault = link.fault { throw .right(fault) }
-        let piece = bytes.indices.map { bytes[$0] }
         return try TLS.Failure<Below.Failure>.lifting { () throws(TLS.Error) in
             var sealed = try update(before: piece)
             if !piece.isEmpty { sealed += try seal(piece, type: .applicationData) }
@@ -83,7 +89,7 @@ extension TLS.Writer where Below: ~Copyable {
     private mutating func update(before piece: [Byte]) throws(TLS.Error) -> [Byte] {
         let requested = link.takeUpdate()
         guard let current = cipher, case .tls1_3 = current.form else { return [] }
-        let spent = !piece.isEmpty && current.sequence >= IETF.RFC.`9846`.Record.Limits.maxRecordsPerKeyAESGCM - 2
+        let spent = !piece.isEmpty && current.sequence >= IETF.RFC.`9846`.Record.Limits.maxRecordsPerKeyAESGCM &- 2
         guard requested || spent else { return [] }
         guard updates < IETF.RFC.`9846`.Handshake.KeyUpdate.maxCount else {
             guard spent else { return [] }
@@ -103,10 +109,8 @@ extension TLS.Writer where Below: ~Copyable {
             self.cipher = cipher
             return sealed
         }
-        do throws(IETF.RFC.`9846`.Record.Error) {
-            return try IETF.RFC.`9846`.Record(contentType: type, fragment: content).bytes
-        } catch {
-            throw .aborted(.internalError)
+        return try TLS.Error.internally { () throws(IETF.RFC.`9846`.Record.Error) in
+            try IETF.RFC.`9846`.Record(contentType: type, fragment: content).bytes
         }
     }
 

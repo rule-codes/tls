@@ -44,20 +44,26 @@
             }
         }
 
+        final class Slot {
+            var connection: TLS.Connection<Reader, Writer>?
+
+            init(_ connection: consuming TLS.Connection<Reader, Writer>) { self.connection = consume connection }
+        }
+
         final class Pool {
-            var first: TLS.Connection<Reader, Writer>?
-            var second: TLS.Connection<Reader, Writer>?
+            static let runs = 32
+
+            var slots: [Slot] = []
 
             init() async throws {
                 let client = try Replay.client()
                 let reference = try Replay.reference()
-                first = try await client.connect(Replay.duplex(), to: reference)
-                second = try await client.connect(Replay.duplex(), to: reference)
+                slots.reserveCapacity(Self.runs)
+                for _ in 0..<Self.runs { slots.append(Slot(try await client.connect(Replay.duplex(), to: reference))) }
             }
 
             func stream() -> Stream.Duplex<TLS.Reader<Reader>, TLS.Writer<Writer>> {
-                if let connection = first.take() { return connection.stream }
-                guard let connection = second.take() else { preconditionFailure("a pool serves two runs") }
+                guard let connection = slots.popLast()?.connection.take() else { preconditionFailure("a pool serves 32 runs") }
                 return connection.stream
             }
         }

@@ -34,6 +34,12 @@ extension TLS.Error {
     }
 }
 
+extension TLS.Error {
+    static func internally<Value, Failure: Swift.Error>(_ body: () throws(Failure) -> Value) throws(Self) -> Value {
+        do throws(Failure) { return try body() } catch { throw .aborted(.internalError) }
+    }
+}
+
 extension Either where Right == TLS.Error, Left: Swift.Error {
     static func lifting<Value>(_ body: () throws(TLS.Error) -> Value) throws(Self) -> Value {
         do throws(TLS.Error) { return try body() } catch { throw .right(error) }

@@ -13,7 +13,7 @@ extension TLS {
         let link: TLS.Link
 
         init(_ below: consuming Below, cipher: TLS.Cipher?, link: TLS.Link) {
-            let limit = Cardinal(UInt(TLS.Record.Decoder.limit))
+            let limit = Cardinal(UInt(clamping: TLS.Record.Decoder.limit))
             self.records = Stream.Messages(
                 below,
                 TLS.Record.Decoder(cipher: cipher, finished: cipher != nil),
@@ -29,12 +29,12 @@ extension TLS.Reader: Sendable where Below: Sendable & ~Copyable {}
 
 extension TLS.Reader: Stream.Reader where Below: ~Copyable {
     public mutating func read(into output: inout OutputSpan<Byte>) async throws(TLS.Failure<Below.Failure>) -> Void? {
-        precondition(!output.isFull, "a read needs free capacity")
+        guard !output.isFull else { return nil }
         while rest.isEmpty {
             if case .ended = state { return () }
             let record = try await record()
             do throws(TLS.Error) { try take(record) } catch { throw fail(error) }
-            idle = rest.isEmpty ? idle + 1 : 0
+            if rest.isEmpty { idle += 1 } else { idle = 0 }
             guard idle <= TLS.Record.Decoder.idle else { throw fail(.aborted(.unexpectedMessage)) }
         }
         while !output.isFull, let byte = rest.popFirst() { output.append(byte) }
@@ -107,8 +107,7 @@ extension TLS.Reader where Below: ~Copyable {
             switch error {
             case .below(let failure): throw .left(failure)
             case .message(let failure): throw fail(failure)
-            case .limit: throw fail(.aborted(.recordOverflow))
-            case .overrun: throw fail(.aborted(.internalError))
+            case .limit, .overrun: throw fail(.aborted(.internalError))
             }
         }
         guard let record else { throw fail(.cut) }
@@ -130,7 +129,6 @@ extension TLS.Reader where Below: ~Copyable {
 
     private mutating func nextMessage() throws(TLS.Error) -> IETF.RFC.`9846`.Handshake.Message? {
         do throws(IETF.RFC.`9846`.Handshake.Message.Error) { return try messages.next() } catch {
-            guard case .bodyTooLong = error else { throw .aborted(.decodeError) }
             throw .aborted(.illegalParameter)
         }
     }

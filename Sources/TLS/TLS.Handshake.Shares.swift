@@ -43,28 +43,27 @@ extension TLS.Handshake.Shares {
         default:
             throw .aborted(.internalError)
         }
-        do throws(IETF.RFC.`9846`.Extension.KeyShare.Error) {
-            return try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: group, keyExchange: share)
-        } catch {
-            throw .aborted(.internalError)
+        return try TLS.Error.internally { () throws(IETF.RFC.`9846`.Extension.KeyShare.Error) in
+            try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: group, keyExchange: share)
         }
     }
 
-    func secret(with share: IETF.RFC.`9846`.Extension.KeyShare.Entry) throws(TLS.Error) -> [UInt8] {
+    func secret(with share: IETF.RFC.`9846`.Extension.KeyShare.Entry) throws(TLS.Error) -> [Byte] {
         let octets = TLS.Suite.octets(share.keyExchange)
         switch share.group {
         case .x25519:
-            guard octets.count == 32,
-                var shared = X25519.sharedSecret(privateKey: x25519.value, publicKey: InlineArray { octets[$0] })
-            else {
-                throw .aborted(.illegalParameter)
-            }
+            guard octets.count == 32 else { throw .aborted(.illegalParameter) }
+            var key = InlineArray<32, UInt8>(repeating: 0)
+            for index in 0..<32 { key[index] = octets[index] }
+            guard var shared = X25519.sharedSecret(privateKey: x25519.value, publicKey: key) else { throw .aborted(.illegalParameter) }
             defer { CPU.Secret.wipe(&shared) }
-            return shared.indices.map { shared[$0] }
+            return TLS.Suite.bytes(shared)
 
         case .secp256r1:
             do throws(P256.Error) {
-                return try NIST.SP.`800`.`56A`.ECC.CDH.secret(of: p256, with: P256.PublicKey(uncompressed: octets))
+                var shared = try NIST.SP.`800`.`56A`.ECC.CDH.secret(of: p256, with: P256.PublicKey(uncompressed: octets))
+                defer { CPU.Secret.wipe(&shared) }
+                return TLS.Suite.bytes(shared)
             } catch {
                 throw .aborted(.illegalParameter)
             }
@@ -72,7 +71,9 @@ extension TLS.Handshake.Shares {
         case .secp384r1:
             guard let p384 else { throw .aborted(.illegalParameter) }
             do throws(P384.Error) {
-                return try NIST.SP.`800`.`56A`.ECC.CDH.secret(of: p384, with: P384.PublicKey(uncompressed: octets))
+                var shared = try NIST.SP.`800`.`56A`.ECC.CDH.secret(of: p384, with: P384.PublicKey(uncompressed: octets))
+                defer { CPU.Secret.wipe(&shared) }
+                return TLS.Suite.bytes(shared)
             } catch {
                 throw .aborted(.illegalParameter)
             }

@@ -15,29 +15,25 @@ extension TLS.Record.Decoder {
 
     static let idle = 32
 
-    static let limit = Limits.headerSize + Limits.maxCiphertextLength
+    static let limit = Limits.headerSize &+ Limits.maxCiphertextLength
 }
 
 extension TLS.Record.Decoder: Stream.Decoder {
     mutating func decode(_ input: Span<Byte>) throws(TLS.Error) -> sending Stream.Decoded<TLS.Record> {
-        guard input.count >= Limits.headerSize else { return .more(consumed: 0) }
-        let length = Int(input[3].underlying) << 8 | Int(input[4].underlying)
+        guard input.count >= 5 else { return .more(consumed: 0) }
+        let length = Int(UInt16(input[3].underlying) << 8 | UInt16(input[4].underlying))
         guard length <= Limits.maxCiphertextLength else { throw .aborted(.recordOverflow) }
-        let size = Limits.headerSize + length
+        let size = 5 + length
         guard input.count >= size else { return .more(consumed: 0) }
-        let record: IETF.RFC.`9846`.Record
-        do throws(IETF.RFC.`9846`.Record.Error) {
-            record = try IETF.RFC.`9846`.Record(binary: (0..<size).map { input[$0] })
-        } catch {
-            throw .aborted(.decodeError)
-        }
+        let octets = (0..<size).map { input[$0] }
+        let record = try TLS.Error.internally { () throws(IETF.RFC.`9846`.Record.Error) in try IETF.RFC.`9846`.Record(binary: octets) }
         if record.contentType == .changeCipherSpec, !finished, skipsChange {
             changes += 1
             guard record.fragment == [Byte(bitPattern: 1)], changes <= Self.idle else { throw .aborted(.unexpectedMessage) }
             return .skipped(consumed: size)
         }
         guard var cipher else {
-            guard length <= Limits.maxPlaintextLength else { throw .aborted(.recordOverflow) }
+            guard length <= TLS.Record.longest else { throw .aborted(.recordOverflow) }
             return .message(TLS.Record(type: record.contentType, content: record.fragment), consumed: size)
         }
         let opened = try cipher.open(record.fragment, type: record.contentType)

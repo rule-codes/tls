@@ -168,3 +168,51 @@ extension TLS.Client.Test.`TLS 1.2` {
         #expect(hello.extensions.first { $0.type.rawValue == 0xFF01 }?.data.map(\.underlying) == [0])
     }
 }
+
+extension TLS.Client.Test.`TLS 1.2` {
+    static func refusal(serving records: [[UInt8]]) async throws -> TLS.Error? {
+        let session = Session(client: "", server: hex(records.flatMap(\.self)))
+        let ends = Stream.Memory.pair(capacity: 65_536)
+        var server = ends.second
+        async let served = TLS.Fixture.serve(session, on: &server)
+        let client = try TLS.Client.Test.client(TLS.Fixture.root)
+        var refusal: TLS.Error?
+        let reference = IETF.RFC.`9525`.Reference.dns(try IETF.RFC.`1123`.Domain("server.test"))
+        do throws(TLS.Failure<Stream.Memory.Failure>) {
+            let connection = try await client.connect(ends.first, to: reference)
+            await connection.stream.close()
+        } catch {
+            refusal = error.right
+        }
+        _ = await served
+        return refusal
+    }
+
+    static func record(_ type: UInt8, _ fragment: [UInt8]) -> [UInt8] {
+        [type, 3, 3, UInt8(fragment.count >> 8), UInt8(fragment.count & 0xFF)] + fragment
+    }
+
+    @Test
+    func `Octets behind ServerHelloDone or the server's Finished, and another Finished, are refused`() async throws {
+        let recorded = Self.records(Session.octets(Session.legacy.server))
+        let records = recorded.map { Self.record($0.type, $0.fragment) }
+        let done = try #require(recorded.firstIndex { $0.type == 22 && $0.fragment.suffix(4) == [14, 0, 0, 0] })
+        var trailing = records
+        trailing[done] = Self.record(22, recorded[done].fragment + [0])
+        #expect(try await Self.refusal(serving: trailing) == .aborted(.unexpectedMessage))
+
+        let change = try #require(recorded.firstIndex { $0.type == 20 })
+        var opener = try Self.server(of: .legacy)
+        var sealer = try Self.server(of: .legacy)
+        let finished = try opener.open(recorded[change + 1].fragment.map { Byte($0) }, type: .handshake).content
+        trailing = records
+        trailing[change + 1] = try sealer.seal(finished + [Byte(0 as UInt8)], type: .handshake).map(\.underlying)
+        #expect(try await Self.refusal(serving: trailing) == .aborted(.unexpectedMessage))
+        sealer = try Self.server(of: .legacy)
+        let other = finished.dropLast() + [Byte((finished.last?.underlying ?? 0) ^ 1)]
+        trailing[change + 1] = try sealer.seal(Array(other), type: .handshake).map(\.underlying)
+        #expect(try await Self.refusal(serving: trailing) == .aborted(.decryptError))
+        trailing[change + 1] = records[change + 1]
+        #expect(try await Self.refusal(serving: trailing) == nil)
+    }
+}

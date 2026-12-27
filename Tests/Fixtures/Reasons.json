@@ -1,0 +1,58 @@
+[
+  {
+    "place": "Sources/TLS/TLS.Cipher.swift decrypt precondition",
+    "digest": "75573ac60c90cb03-4f84ac1828fc75f9",
+    "claim": "safe",
+    "reason": "dropLast(_:) stops only for a negative count, and `static let tagLength = 16` in this file is the count. Of fewer than 16 octets it leaves none.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Cipher.swift decrypt precondition",
+    "digest": "73b8c19523d4c75d-4f84ac1828fc75f9",
+    "claim": "safe",
+    "reason": "suffix(_:) stops only for a negative count, and `static let tagLength = 16` in this file is the count. Of fewer than 16 octets it gives them all.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Writer.swift send precondition",
+    "digest": "ec1ba4dfbbdba3f4-9f6ddb961078205b",
+    "claim": "safe",
+    "reason": "prefix(_:) stops only for a negative count, and the count is `static let longest = 16_384` in TLS.Record.swift. Of a shorter message it gives all.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Writer.swift send precondition",
+    "digest": "3d0541907b70f188-9f6ddb961078205b",
+    "claim": "safe",
+    "reason": "dropFirst(_:) stops only for a negative count, and the count is `static let longest = 16_384` in TLS.Record.swift. Of a shorter message it leaves nothing, which ends the loop.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Writer.swift piece index",
+    "digest": "faeb999fd20a77f7-f9cece522a4379ec",
+    "claim": "safe",
+    "reason": "extracting(first:) stops only for a negative length and gives the whole span where it is shorter. The length is `static let longest = 16_384` in TLS.Record.swift.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Writer.swift piece index",
+    "digest": "64c609c9128ae2f2-f9cece522a4379ec",
+    "claim": "safe",
+    "reason": "extracting(droppingFirst:) stops only for a negative length and gives an empty span where the span is shorter. The length is `static let longest = 16_384` in TLS.Record.swift.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Reader.swift TLS.Reader.record unrun",
+    "digest": "d35274d1c0af5062",
+    "claim": "unreachable",
+    "reason": "No input reaches it; the compiler asks for both cases of Stream.Messages.Failure. TLS.Reader.init gives Stream.Messages TLS.Record.Decoder.limit as its limit, a header and the longest record. TLS.Record.Decoder.decode(_:) refuses a longer record at its header with recordOverflow, and takes a whole one, so the buffer never stands full without a decision. It says it consumed 0 or `size`, after `guard input.count >= size`, so it never overruns.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Trust.swift TLS.Trust.keys unrun",
+    "digest": "7bf34054b7f14b75",
+    "claim": "unreachable",
+    "reason": "No input reaches it. TLS.Trust.Key.init(_:) throws only where the DER serializer does, and for a SubjectPublicKeyInfo that writes an object identifier, parameters that are DER already and a bit string, none of which it can refuse. The initializer is public and says that it throws, because the serializer's requirement does, so the compiler asks for the catch.",
+    "writer": 9616
+  }
+]

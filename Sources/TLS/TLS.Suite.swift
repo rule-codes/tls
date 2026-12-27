@@ -15,8 +15,6 @@ extension TLS.Suite {
 
     static let ivLength: UInt16 = 12
 
-    static let tagLength = 16
-
     static let hkdf = IETF.RFC.`5869`.HKDF(.sha256)
 
     static let witness = IETF.RFC.`9846`.KeySchedule.Witness(
@@ -26,9 +24,10 @@ extension TLS.Suite {
             TLS.Suite.bytes(TLS.Suite.hkdf.extract(salt: TLS.Suite.octets(salt), keyingMaterial: TLS.Suite.octets(ikm)))
         },
         expand: { prk, info, length throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
+            guard let count = UInt(exactly: length) else { throw .invalidLength(length) }
             do throws(IETF.RFC.`5869`.Error) {
                 return TLS.Suite.bytes(
-                    try TLS.Suite.hkdf.expand(TLS.Suite.octets(prk), info: TLS.Suite.octets(info), length: Cardinal(UInt(length)))
+                    try TLS.Suite.hkdf.expand(TLS.Suite.octets(prk), info: TLS.Suite.octets(info), length: Cardinal(count))
                 )
             } catch {
                 throw .invalidLength(length)
@@ -45,7 +44,7 @@ extension TLS.Suite {
     }
 
     static func bytes(_ octets: InlineArray<32, UInt8>) -> [Byte] {
-        octets.indices.map { Byte(octets[$0]) }
+        (0..<octets.count).map { Byte(octets[$0]) }
     }
 }
 

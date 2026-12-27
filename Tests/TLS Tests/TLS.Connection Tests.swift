@@ -68,6 +68,13 @@ import Testing
         }
     }
 
+    @Test func `a read without free capacity takes nothing, and the next one gets the data`() async throws {
+        var pair = try Self.pair()
+        try await pair.first.writer.send([7])
+        #expect(try await pair.second.reader.octets(atMost: 0) == [])
+        #expect(try await pair.second.reader.octets() == [7])
+    }
+
     @Test func `a requested key update is answered before the next data`() async throws {
         var pair = try Self.pair()
         let request = IETF.RFC.`9846`.Handshake.KeyUpdate(requestUpdate: .updateRequested).message.bytes
@@ -142,7 +149,7 @@ extension `TLS.Connection Tests` {
     @Test func `a record that opens to nothing has no content type`() throws {
         var cipher = try Self.cipher(1)
         guard case .tls1_3(let iv, _) = cipher.form else { throw TLS.Error.aborted(.internalError) }
-        let header = try IETF.RFC.`9846`.Record.Protection.additionalData(length: Cardinal(UInt(TLS.Suite.tagLength)))
+        let header = try IETF.RFC.`9846`.Record.Protection.additionalData(length: Cardinal(UInt(TLS.Cipher.tagLength)))
         let nonce = try IETF.RFC.`9846`.Record.Protection.nonce(writeIV: iv, sequenceNumber: 0)
         let box = try cipher.gcm.encrypt(
             [],
@@ -191,6 +198,13 @@ extension `TLS.Connection Tests` {
         var refusal: TLS.Error?
         do throws(Failure) { _ = try await pair.second.reader.message() } catch { refusal = error.right }
         #expect(refusal == .aborted(.unexpectedMessage))
+    }
+
+    @Test func `as many cancels as may pass in a handshake do`() async throws {
+        var pair = try Self.pair()
+        for _ in 0..<32 { try await pair.first.writer.send([1, 90].map { Byte($0 as UInt8) }, type: .alert) }
+        try await pair.first.writer.send([20, 0, 0, 0].map { Byte($0 as UInt8) })
+        #expect(try await pair.second.reader.message().type == .finished)
     }
 
     static let records = IETF.RFC.`9846`.Record.Limits.maxRecordsPerKeyAESGCM

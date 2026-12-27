@@ -92,9 +92,8 @@ extension TLS.Signature {
         case .ecdsaSecp384r1Sha384: hash = .ecdsaWithSHA384
         default: return verify(signature, of: content, scheme: scheme, key: key)
         }
-        guard let digest = digest(content, hash: hash) else { return false }
         do throws(Failure) {
-            return try ecdsa(signature, digest: digest, key: key)
+            return try ecdsa(signature, of: content, hash: hash, key: key)
         } catch {
             return false
         }
@@ -140,8 +139,7 @@ extension TLS.Signature {
             } catch {
                 throw .malformed
             }
-            guard let digest = Self.digest(message, hash: algorithm) else { throw .unsupported }
-            return try Self.ecdsa(signature, digest: digest, key: key)
+            return try Self.ecdsa(signature, of: message, hash: algorithm, key: key)
         }
     }
 
@@ -200,9 +198,11 @@ extension TLS.Signature {
 
     static func ecdsa(
         _ signature: [UInt8],
-        digest: [UInt8],
+        of content: [UInt8],
+        hash: IETF.RFC.`5758`.Signature,
         key: IETF.RFC.`5280`.SubjectPublicKeyInfo
     ) throws(Failure) -> Bool {
+        guard let digest = digest(content, hash: hash) else { throw .unsupported }
         let ec = try point(key)
         guard case .uncompressed(let x, let y) = ec.point else { throw .unsupported }
         let value: IETF.RFC.`3279`.`Ecdsa-Sig-Value`
@@ -243,16 +243,12 @@ extension TLS.Signature {
     ) throws(Failure) -> Bool {
         switch scheme {
         case .ecdsaSecp256r1Sha256:
-            guard try point(key).curve == .secp256r1,
-                let digest = Self.digest(content, hash: .ecdsaWithSHA256)
-            else { throw .unsupported }
-            return try Self.ecdsa(signature, digest: digest, key: key)
+            guard try point(key).curve == .secp256r1 else { throw .unsupported }
+            return try Self.ecdsa(signature, of: content, hash: .ecdsaWithSHA256, key: key)
 
         case .ecdsaSecp384r1Sha384:
-            guard try point(key).curve == .secp384r1,
-                let digest = Self.digest(content, hash: .ecdsaWithSHA384)
-            else { throw .unsupported }
-            return try Self.ecdsa(signature, digest: digest, key: key)
+            guard try point(key).curve == .secp384r1 else { throw .unsupported }
+            return try Self.ecdsa(signature, of: content, hash: .ecdsaWithSHA384, key: key)
 
         case .rsaPssRsaeSha256, .rsaPssRsaeSha384:
             guard key.algorithm.algorithm == IETF.RFC.`8017`.Identifier.rsaEncryption else { throw .unsupported }

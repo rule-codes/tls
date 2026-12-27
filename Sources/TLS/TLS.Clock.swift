@@ -9,9 +9,11 @@ extension TLS {
 
 extension TLS.Clock {
     @Sendable
-    public static func now() -> IETF.RFC.`5280`.Time? {
+    public static func now() -> IETF.RFC.`5280`.Time? { time(at: Time.Instant.realtime()) }
+
+    static func time(at instant: Time.Instant) -> IETF.RFC.`5280`.Time? {
         do throws(ISO.`8824`.`1`.Error) {
-            return try IETF.RFC.`5280`.Time(Time.Instant.realtime())
+            return try IETF.RFC.`5280`.Time(instant)
         } catch {
             return nil
         }

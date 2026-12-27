@@ -6,3 +6,7 @@ extension TLS {
         let content: [Byte]
     }
 }
+
+extension TLS.Record {
+    static let longest = 16_384
+}

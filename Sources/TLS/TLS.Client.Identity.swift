@@ -45,17 +45,9 @@ extension TLS.Client.Identity {
 }
 
 extension TLS.Client.Identity {
-    static let ecPrivateKey = label("EC PRIVATE KEY")
+    static let ecPrivateKey = "EC PRIVATE KEY"
 
-    static let rsaPrivateKey = label("RSA PRIVATE KEY")
-
-    static func label(_ text: Swift.String) -> IETF.RFC.`7468`.Label? {
-        do throws(IETF.RFC.`7468`.Error) {
-            return try IETF.RFC.`7468`.Label(text)
-        } catch {
-            return nil
-        }
-    }
+    static let rsaPrivateKey = "RSA PRIVATE KEY"
 
     static func messages<Bytes: Swift.Collection>(_ bytes: Bytes) throws(Error) -> [IETF.RFC.`7468`.Message]
     where Bytes.Element == UInt8 {
@@ -96,14 +88,14 @@ extension TLS.Client.Identity {
         curve leaf: IETF.RFC.`5480`.Curve
     ) throws(Error) -> NIST.FIPS.`186`.ECDSA.P256.PrivateKey {
         for message in messages {
-            if message.label == rsaPrivateKey { throw .unsupported(.rsa) }
+            if message.label.description == rsaPrivateKey { throw .unsupported(.rsa) }
             let key: IETF.RFC.`5915`.ECPrivateKey
             let curve: IETF.RFC.`5480`.Curve
             if message.label == .privateKey {
                 let info = try Self.decode(IETF.RFC.`5958`.OneAsymmetricKey.self, message.contents)
                 curve = try Self.curve(of: info.privateKeyAlgorithm)
                 key = try Self.decode(IETF.RFC.`5915`.ECPrivateKey.self, info.privateKey)
-            } else if message.label == ecPrivateKey {
+            } else if message.label.description == ecPrivateKey {
                 key = try Self.decode(IETF.RFC.`5915`.ECPrivateKey.self, message.contents)
                 curve = key.parameters ?? leaf
             } else {

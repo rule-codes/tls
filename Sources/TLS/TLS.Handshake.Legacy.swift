@@ -198,20 +198,13 @@ extension TLS.Handshake {
         shares: Shares,
         requested: IETF.RFC.`5246`.Handshake.CertificateRequest?
     ) throws(TLS.Error) -> Legacy.Keys {
-        let server: IETF.RFC.`9846`.Extension.KeyShare.Entry
-        do throws(IETF.RFC.`9846`.Extension.KeyShare.Error) {
-            server = try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: params.namedCurve, keyExchange: params.point)
-        } catch {
-            throw .aborted(.illegalParameter)
-        }
         var shares = shares
         try generate(params.namedCurve, in: &shares)
-        var secret = try shares.secret(with: server)
-        var input = TLS.Suite.bytes(secret)
-        defer {
-            CPU.Secret.wipe(&secret)
-            CPU.Secret.wipe(&input)
+        let server = try TLS.Error.internally { () throws(IETF.RFC.`9846`.Extension.KeyShare.Error) in
+            try IETF.RFC.`9846`.Extension.KeyShare.Entry(group: params.namedCurve, keyExchange: params.point)
         }
+        var secret = try shares.secret(with: server)
+        defer { CPU.Secret.wipe(&secret) }
         let point = try shares.entry(for: params.namedCurve).keyExchange
         var messages: [[Byte]] = []
         let identity = requested.flatMap { identity(for: $0) }
@@ -230,7 +223,7 @@ extension TLS.Handshake {
             throw .aborted(.internalError)
         }
         let primary = IETF.RFC.`7627`.masterSecret(
-            preMasterSecret: input,
+            preMasterSecret: secret,
             sessionHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )
@@ -250,17 +243,9 @@ extension TLS.Handshake {
     }
 
     mutating func certificateVerify(by identity: TLS.Client.Identity) throws(TLS.Error) -> [Byte] {
-        do {
-            let signature = try TLS.Signature.sign(TLS.Suite.octets(transcript.messages), key: identity.key)
-            let verify = try IETF.RFC.`9846`.Handshake.CertificateVerify(
-                algorithm: .ecdsaSecp256r1Sha256,
-                signature: TLS.Suite.bytes(signature)
-            )
-            transcript.append(verify.message)
-            return verify.message.bytes
-        } catch {
-            throw .aborted(.internalError)
-        }
+        let verify = try Self.verify(TLS.Suite.octets(transcript.messages), by: identity)
+        transcript.append(verify.message)
+        return verify.message.bytes
     }
 
     mutating func finished(
@@ -273,16 +258,12 @@ extension TLS.Handshake {
             handshakeHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )
-        do throws(IETF.RFC.`9846`.Handshake.Message.Error) {
-            let message = try finished.message
-            transcript.append(message)
-            return message.bytes
-        } catch {
-            throw .aborted(.internalError)
-        }
+        let message = try TLS.Error.internally { () throws(IETF.RFC.`9846`.Handshake.Message.Error) in try finished.message }
+        transcript.append(message)
+        return message.bytes
     }
 
-    mutating func legacyFinished(_ message: IETF.RFC.`9846`.Handshake.Message, primary: IETF.RFC.`5246`.MasterSecret) throws(TLS.Error) {
+    func legacyFinished(_ message: IETF.RFC.`9846`.Handshake.Message, primary: IETF.RFC.`5246`.MasterSecret) throws(TLS.Error) {
         guard message.type == IETF.RFC.`5246`.Handshake.Finished.handshakeType else { throw .aborted(.unexpectedMessage) }
         let expected = IETF.RFC.`5246`.Handshake.Finished(
             sender: .server,
@@ -293,6 +274,5 @@ extension TLS.Handshake {
         guard expected.verifyData.count == message.body.count, Self.equal(expected.verifyData, message.body) else {
             throw .aborted(.decryptError)
         }
-        transcript.append(message)
     }
 }

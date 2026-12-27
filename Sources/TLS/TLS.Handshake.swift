@@ -118,35 +118,23 @@ extension TLS.Handshake {
         shares: Shares
     ) throws(TLS.Error) -> Agreed {
         var shared = try shares.secret(with: try share(of: hello, among: shares.sent))
-        var input = TLS.Suite.bytes(shared)
-        defer {
-            CPU.Secret.wipe(&shared)
-            CPU.Secret.wipe(&input)
-        }
+        defer { CPU.Secret.wipe(&shared) }
         let witness = TLS.Suite.witness
-        do throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) {
+        return try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
             let derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(witness))
-            let secret = IETF.RFC.`9846`.KeySchedule.handshakeSecret(witness, previousDerived: derived, sharedSecret: input)
+            let secret = IETF.RFC.`9846`.KeySchedule.handshakeSecret(witness, previousDerived: derived, sharedSecret: shared)
             let hash = transcript.hash(using: witness)
             return Agreed(
                 secret: secret,
                 client: try IETF.RFC.`9846`.KeySchedule.clientHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash),
                 server: try IETF.RFC.`9846`.KeySchedule.serverHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash)
             )
-        } catch {
-            throw .aborted(.internalError)
         }
     }
 
     private func application(after handshakeSecret: [Byte]) throws(TLS.Error) -> (client: TLS.Cipher, server: TLS.Cipher) {
         let witness = TLS.Suite.witness
-        var client: [Byte] = []
-        var server: [Byte] = []
-        defer {
-            CPU.Secret.wipe(&client)
-            CPU.Secret.wipe(&server)
-        }
-        do throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) {
+        var (client, server) = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
             var derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: handshakeSecret)
             var secret = IETF.RFC.`9846`.KeySchedule.mainSecret(witness, previousDerived: derived)
             defer {
@@ -154,10 +142,14 @@ extension TLS.Handshake {
                 CPU.Secret.wipe(&secret)
             }
             let hash = transcript.hash(using: witness)
-            client = try IETF.RFC.`9846`.KeySchedule.clientApplicationTrafficSecret0(witness, mainSecret: secret, transcriptHash: hash)
-            server = try IETF.RFC.`9846`.KeySchedule.serverApplicationTrafficSecret0(witness, mainSecret: secret, transcriptHash: hash)
-        } catch {
-            throw .aborted(.internalError)
+            return (
+                try IETF.RFC.`9846`.KeySchedule.clientApplicationTrafficSecret0(witness, mainSecret: secret, transcriptHash: hash),
+                try IETF.RFC.`9846`.KeySchedule.serverApplicationTrafficSecret0(witness, mainSecret: secret, transcriptHash: hash)
+            )
+        }
+        defer {
+            CPU.Secret.wipe(&client)
+            CPU.Secret.wipe(&server)
         }
         return (try TLS.Cipher(secret: client), try TLS.Cipher(secret: server))
     }
@@ -168,11 +160,10 @@ extension TLS.Handshake {
     ) throws(TLS.Error) -> [[Byte]] {
         var answers = try request.map { request throws(TLS.Error) in try authenticate(request) } ?? []
         let verify = try verifyData(secret: secret)
-        do throws(IETF.RFC.`9846`.Handshake.Finished.Error) {
-            answers.append(try IETF.RFC.`9846`.Handshake.Finished(verifyData: verify).message.bytes)
-        } catch {
-            throw .aborted(.internalError)
+        let finished = try TLS.Error.internally { () throws(IETF.RFC.`9846`.Handshake.Finished.Error) in
+            try IETF.RFC.`9846`.Handshake.Finished(verifyData: verify)
         }
+        answers.append(finished.message.bytes)
         return answers
     }
 }
@@ -259,13 +250,11 @@ extension TLS.Handshake {
             shares.sent = [group]
         }
         let second = try clientHello(random: clientRandom, shares: try shares.entries(), cookie: cookie)
-        do throws(IETF.RFC.`9846`.Handshake.Message.Error) {
-            let first = try IETF.RFC.`9846`.Handshake.Message(type: .messageHash, body: transcript.hash(using: TLS.Suite.witness))
-            transcript = IETF.RFC.`9846`.KeySchedule.Transcript()
-            transcript.append(first)
-        } catch {
-            throw .aborted(.internalError)
+        let first = try TLS.Error.internally { [transcript] () throws(IETF.RFC.`9846`.Handshake.Message.Error) in
+            try IETF.RFC.`9846`.Handshake.Message(type: .messageHash, body: transcript.hash(using: TLS.Suite.witness))
         }
+        transcript = IETF.RFC.`9846`.KeySchedule.Transcript()
+        transcript.append(first)
         transcript.append(message)
         transcript.append(second.message)
         retried = true
@@ -464,17 +453,19 @@ extension TLS.Handshake {
             .client,
             transcriptHash: transcript.hash(using: TLS.Suite.witness)
         )
-        let verify: IETF.RFC.`9846`.Handshake.CertificateVerify
-        do {
-            verify = try IETF.RFC.`9846`.Handshake.CertificateVerify(
-                algorithm: scheme,
-                signature: TLS.Suite.bytes(TLS.Signature.sign(TLS.Suite.octets(content), key: identity.key))
-            )
-        } catch {
-            throw .aborted(.internalError)
-        }
+        let verify = try Self.verify(TLS.Suite.octets(content), by: identity)
         transcript.append(verify.message)
         return [certificate.message.bytes, verify.message.bytes]
+    }
+
+    static func verify(
+        _ content: [UInt8],
+        by identity: TLS.Client.Identity
+    ) throws(TLS.Error) -> IETF.RFC.`9846`.Handshake.CertificateVerify {
+        let signature = try TLS.Error.internally { () throws(ISO.`8824`.`1`.Error) in try TLS.Signature.sign(content, key: identity.key) }
+        return try TLS.Error.internally { () throws(IETF.RFC.`9846`.Handshake.CertificateVerify.Error) in
+            try IETF.RFC.`9846`.Handshake.CertificateVerify(algorithm: .ecdsaSecp256r1Sha256, signature: TLS.Suite.bytes(signature))
+        }
     }
 
     func certificate(_ message: IETF.RFC.`9846`.Handshake.Message) throws(TLS.Error) -> IETF.RFC.`5280`.SubjectPublicKeyInfo {
@@ -553,11 +544,9 @@ extension TLS.Handshake {
 
     func verifyData(secret: [Byte]) throws(TLS.Error) -> [Byte] {
         let witness = TLS.Suite.witness
-        do throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) {
+        return try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
             let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(witness, baseKey: secret)
             return IETF.RFC.`9846`.KeySchedule.finishedVerifyData(witness, finishedKey: key, transcriptHash: transcript.hash(using: witness))
-        } catch {
-            throw .aborted(.internalError)
         }
     }
 
