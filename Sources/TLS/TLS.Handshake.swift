@@ -162,15 +162,18 @@ extension TLS.Handshake {
     mutating func random(_ count: Int) throws(TLS.Error) -> [UInt8] {
         var octets = [UInt8](repeating: 0, count: count)
         var span = octets.mutableSpan
-        var raw = span.mutableBytes
+        try fill(&span)
+        _ = consume span
+        return octets
+    }
+
+    mutating func fill(_ octets: inout MutableSpan<UInt8>) throws(TLS.Error) {
+        var raw = octets.mutableBytes
         do throws(Random.Error) {
             try generator.fill(&raw)
         } catch {
             throw .random(error)
         }
-        _ = consume raw
-        _ = consume span
-        return octets
     }
 
     func clientHello(

@@ -39,6 +39,10 @@ extension TLS.Suite {
     static func bytes(_ octets: [UInt8]) -> [Byte] {
         octets.map { Byte($0) }
     }
+
+    static func bytes(_ octets: InlineArray<32, UInt8>) -> [Byte] {
+        octets.indices.map { Byte(octets[$0]) }
+    }
 }
 
 extension TLS.Suite {

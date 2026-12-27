@@ -5,7 +5,7 @@ internal import NIST_SP_800_56A
 
 extension TLS.Handshake {
     struct Shares {
-        let x25519: [UInt8]
+        let x25519: InlineArray<32, UInt8>
         let p256: NIST.FIPS.`186`.ECDSA.P256.PrivateKey
     }
 }
@@ -31,10 +31,12 @@ extension TLS.Handshake.Shares {
         let octets = TLS.Suite.octets(share.keyExchange)
         switch share.group {
         case .x25519:
-            guard octets.count == X25519.length, let shared = X25519.sharedSecret(privateKey: x25519, publicKey: octets) else {
+            guard octets.count == 32,
+                let shared = X25519.sharedSecret(privateKey: x25519, publicKey: InlineArray { octets[$0] })
+            else {
                 throw .aborted(.illegalParameter)
             }
-            return shared
+            return shared.indices.map { shared[$0] }
 
         case .secp256r1:
             do throws(P256.Error) {
@@ -51,7 +53,10 @@ extension TLS.Handshake.Shares {
 
 extension TLS.Handshake {
     mutating func shares() throws(TLS.Error) -> Shares {
-        let x25519 = try random(Shares.X25519.length)
+        var x25519 = InlineArray<32, UInt8>(repeating: 0)
+        var span = x25519.mutableSpan
+        try fill(&span)
+        _ = consume span
         while true {
             let scalar = try random(32)
             do throws(NIST.FIPS.`186`.ECDSA.P256.Error) {

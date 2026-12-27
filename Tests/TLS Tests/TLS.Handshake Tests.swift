@@ -171,6 +171,15 @@ extension `TLS.Handshake Tests` {
         }
     }
 
+    @Test func `an X25519 share of another length than 32 bytes is refused`() throws {
+        var handshake = try Self.handshake()
+        let shares = try handshake.shares()
+        for count in [1, 31, 33] {
+            let share = try Extension.KeyShare.Entry(group: .x25519, keyExchange: [Byte](repeating: Byte(9 as UInt8), count: count))
+            #expect(throws: TLS.Error.aborted(.illegalParameter)) { try shares.secret(with: share) }
+        }
+    }
+
     @Test func `a request with another suite, a cookie twice, an empty cookie or an unknown extension is refused`() throws {
         let cookie = try Extension.Cookie(cookie: Self.cookie).extensionData
         let empty = try Extension.Data(type: .cookie, data: [Byte(0), Byte(0)])
