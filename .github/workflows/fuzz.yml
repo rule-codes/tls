@@ -1,0 +1,22 @@
+name: Fuzz
+
+# The long run of the fuzz targets of Tests/Fuzz, started by hand. Each push fuzzes them for one hour in all (ci.yml).
+
+on:
+  workflow_dispatch:
+    inputs:
+      processor-hours:
+        description: Processor-hours for each target
+        type: number
+        default: 24
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: fuzz
+    uses: rule-codes/.github/.github/workflows/fuzz.yml@main
+    with:
+      # A dispatch gives a number as text, which a number input of the called workflow refuses.
+      processor-hours: ${{ fromJSON(inputs.processor-hours) }}

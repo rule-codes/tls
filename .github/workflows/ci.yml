@@ -26,7 +26,10 @@ jobs:
     name: ci / matrix
     uses: rule-codes/.github/.github/workflows/swift-ci.yml@main
     with:
-      extra-name: BoGo
+      fuzz: true
+      extra-name: BoGo and peers
       extra-command: >-
-        apt-get update && apt-get install --yes git golang-go &&
-        swift test -c release --package-path Tests/BoGo
+        apt-get update && apt-get install --yes git golang-go cmake ninja-build openssl rustup &&
+        rustup toolchain install 1.100.1 --profile minimal &&
+        swift test -c release --package-path Tests/BoGo &&
+        RUSTUP_TOOLCHAIN=1.100.1 swift test -c release --package-path Tests/Peers
