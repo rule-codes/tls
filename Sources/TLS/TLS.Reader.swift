@@ -108,6 +108,7 @@ extension TLS.Reader where Below: ~Copyable {
             case .below(let failure): throw .left(failure)
             case .message(let failure): throw fail(failure)
             case .limit: throw fail(.aborted(.recordOverflow))
+            case .overrun: throw fail(.aborted(.internalError))
             }
         }
         guard let record else { throw fail(.cut) }
