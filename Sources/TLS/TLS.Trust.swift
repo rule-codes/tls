@@ -6,32 +6,20 @@ public import IETF_RFC_7468
 public import IETF_RFC_9525
 internal import ISO_8824_1
 internal import ISO_8825_1
+internal import Product_Macro
 
 extension TLS {
+    @Memberwise
     public struct Trust: Sendable, Hashable {
         public let anchors: [IETF.RFC.`5280`.TrustAnchor]
 
-        public var distrusted: [IETF.RFC.`5280`.Certificate]
+        public var distrusted: [IETF.RFC.`5280`.Certificate] = []
 
-        public var pins: [Pin]
+        public var pins: [Pin] = []
 
-        public var policy: IETF.RFC.`5280`.Path.Policy
+        public var policy: IETF.RFC.`5280`.Path.Policy = IETF.RFC.`5280`.Path.Policy()
 
         public var revocation: IETF.RFC.`5280`.Revocation?
-
-        public init(
-            anchors: [IETF.RFC.`5280`.TrustAnchor],
-            distrusted: [IETF.RFC.`5280`.Certificate] = [],
-            pins: [Pin] = [],
-            policy: IETF.RFC.`5280`.Path.Policy = IETF.RFC.`5280`.Path.Policy(),
-            revocation: IETF.RFC.`5280`.Revocation? = nil
-        ) {
-            self.anchors = anchors
-            self.distrusted = distrusted
-            self.pins = pins
-            self.policy = policy
-            self.revocation = revocation
-        }
     }
 }
 

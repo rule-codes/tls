@@ -61,6 +61,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/environment", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4291", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-8259", branch: "main"),
+        .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
     ],
     targets: [
         .target(
@@ -104,6 +105,7 @@ let package = Package(
                 .product(name: "Random", package: "random"),
                 .product(name: "Time", package: "time"),
                 .product(name: "File System", package: "file-system"),
+                .product(name: "Product Macro", package: "product"),
             ]
         ),
         .target(
