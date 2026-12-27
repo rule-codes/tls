@@ -25,10 +25,14 @@ extension TLS.Suite {
         extract: { salt, ikm in
             TLS.Suite.bytes(TLS.Suite.hkdf.extract(salt: TLS.Suite.octets(salt), keyingMaterial: TLS.Suite.octets(ikm)))
         },
-        expand: { prk, info, length in
-            TLS.Suite.bytes(
-                TLS.Suite.hkdf.expand(TLS.Suite.octets(prk), info: TLS.Suite.octets(info), length: Cardinal(UInt(length)))
-            )
+        expand: { prk, info, length throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
+            do throws(IETF.RFC.`5869`.Error) {
+                return TLS.Suite.bytes(
+                    try TLS.Suite.hkdf.expand(TLS.Suite.octets(prk), info: TLS.Suite.octets(info), length: Cardinal(UInt(length)))
+                )
+            } catch {
+                throw .invalidLength(length)
+            }
         }
     )
 
