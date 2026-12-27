@@ -204,15 +204,15 @@ extension TLS.Handshake {
         } catch {
             throw .aborted(.illegalParameter)
         }
+        var shares = shares
+        try generate(params.namedCurve, in: &shares)
         var secret = try shares.secret(with: server)
         var input = TLS.Suite.bytes(secret)
         defer {
             CPU.Secret.wipe(&secret)
             CPU.Secret.wipe(&input)
         }
-        guard let point = try shares.entries().first(where: { $0.group == params.namedCurve })?.keyExchange else {
-            throw .aborted(.internalError)
-        }
+        let point = try shares.entry(for: params.namedCurve).keyExchange
         var messages: [[Byte]] = []
         let identity = requested.flatMap { identity(for: $0) }
         do {

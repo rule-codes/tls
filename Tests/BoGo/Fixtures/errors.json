@@ -23,6 +23,7 @@
     ":NO_RENEGOTIATION:": ["[aborted 100]"],
     ":PARSE_TLSEXT:": ["[aborted 50]"],
     ":PEER_DID_NOT_RETURN_A_CERTIFICATE:": ["[certificate] empty"],
+    ":SECOND_SERVERHELLO_VERSION_MISMATCH:": ["[aborted 47]"],
     ":SERVER_ECHOED_INVALID_SESSION_ID:": ["[aborted 47]"],
     ":SSLV3_ALERT_DECOMPRESSION_FAILURE:": ["[alert 30]"],
     ":SSLV3_ALERT_HANDSHAKE_FAILURE:": ["[alert 40]"],

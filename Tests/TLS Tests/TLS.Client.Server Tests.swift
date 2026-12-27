@@ -11,13 +11,21 @@
 
     extension TLS.Client.Test.Server {
         static func group(_ server: [UInt8]) throws -> IETF.RFC.`9846`.Extension.NamedGroup {
-            let length = Int(server[3]) << 8 | Int(server[4])
-            let hello = try IETF.RFC.`9846`.Handshake.ServerHello(binary: server[9..<(5 + length)].map { Byte($0) })
-            let share = try #require(hello.extensions.first { $0.type == .keyShare })
-            return try IETF.RFC.`9846`.Extension.KeyShare.ServerHello(binary: share.data).serverShare.group
+            var records = server[...]
+            while records.count > 5 {
+                let length = Int(records[records.startIndex + 3]) << 8 | Int(records[records.startIndex + 4])
+                let record = records.prefix(5 + length)
+                records = records.dropFirst(5 + length)
+                guard record.first == 0x16 else { continue }
+                let hello = try IETF.RFC.`9846`.Handshake.ServerHello(binary: record.dropFirst(9).map { Byte($0) })
+                guard !hello.isHelloRetryRequest else { continue }
+                let share = try #require(hello.extensions.first { $0.type == .keyShare })
+                return try IETF.RFC.`9846`.Extension.KeyShare.ServerHello(binary: share.data).serverShare.group
+            }
+            throw TLS.Error.aborted(.unexpectedMessage)
         }
 
-        @Test(arguments: [("X25519", IETF.RFC.`9846`.Extension.NamedGroup.x25519), ("P-256", .secp256r1)])
+        @Test(arguments: [("X25519", IETF.RFC.`9846`.Extension.NamedGroup.x25519), ("P-256", .secp256r1), ("P-384", .secp384r1)])
         func `A handshake with openssl s_server completes with the group the server picks`(
             _ groups: Swift.String,
             _ group: IETF.RFC.`9846`.Extension.NamedGroup

@@ -84,6 +84,24 @@ import Testing
         }
     }
 
+    @Test func `once TLS 1.3 is named, a fixed field of another value cannot be decoded`() throws {
+        var handshake = try Self.handshake()
+        let compressed = try IETF.RFC.`9846`.Handshake.ServerHello(
+            legacyVersion: .tls1_2,
+            random: [Byte](repeating: Byte(0x5A as UInt8), count: 32),
+            legacySessionIDEcho: Self.session,
+            cipherSuite: .aes128GcmSha256,
+            legacyCompressionMethod: 1,
+            extensions: [Self.modern()]
+        )
+        #expect(throws: TLS.Error.aborted(.decodeError)) { try handshake.serverHello(compressed.message) }
+        handshake.retried = true
+        let version = IETF.RFC.`9846`.ProtocolVersion(rawValue: 0x1234)
+        #expect(throws: TLS.Error.aborted(.decodeError)) {
+            try handshake.serverHello(Self.hello(version: version, echo: Self.session, [Self.modern()]).message)
+        }
+    }
+
     @Test func `an extension the client did not offer is refused wherever it comes`() throws {
         var handshake = try Self.handshake()
         let stray = try Extension.Data(type: .init(rawValue: 0x1234), data: [])
@@ -146,15 +164,15 @@ extension `TLS.Handshake Tests` {
 
     static func answer(to request: IETF.RFC.`9846`.Handshake.Message) throws -> [Byte] {
         var handshake = try handshake()
-        let shares = try handshake.shares()
-        return try handshake.retry(after: request, shares: shares)
+        var shares = try handshake.shares()
+        return try handshake.retry(after: request, shares: &shares)
     }
 
     @Test func `a request with a cookie is answered once, with the cookie`() throws {
         var handshake = try Self.handshake()
-        let shares = try handshake.shares()
+        var shares = try handshake.shares()
         let request = try Self.request([Self.modern(), Extension.Cookie(cookie: Self.cookie).extensionData])
-        let second = try handshake.retry(after: request, shares: shares)
+        let second = try handshake.retry(after: request, shares: &shares)
         let hello = try IETF.RFC.`9846`.Handshake.ClientHello(binary: second.dropFirst(4))
         #expect(hello.random == Self.session)
         #expect(hello.legacySessionID == Self.session)
@@ -171,9 +189,9 @@ extension `TLS.Handshake Tests` {
         let first = [Byte](repeating: Byte(0x11 as UInt8), count: 40)
         handshake.transcript.append(first)
         let hash = handshake.transcript.hash(using: TLS.Suite.witness)
-        let shares = try handshake.shares()
+        var shares = try handshake.shares()
         let request = try Self.request([Self.modern(), Extension.Cookie(cookie: Self.cookie).extensionData])
-        let second = try handshake.retry(after: request, shares: shares)
+        let second = try handshake.retry(after: request, shares: &shares)
         var expected = IETF.RFC.`9846`.KeySchedule.Transcript()
         expected.append(try IETF.RFC.`9846`.Handshake.Message(type: .messageHash, body: hash))
         expected.append(request)
@@ -181,12 +199,40 @@ extension `TLS.Handshake Tests` {
         #expect(handshake.transcript == expected)
     }
 
-    @Test func `a request that changes nothing, or names a group, is refused`() throws {
+    @Test func `a request that changes nothing, or names a group it may not, is refused`() throws {
         let cookie = try Extension.Cookie(cookie: Self.cookie).extensionData
         let share = Extension.KeyShare.HelloRetryRequest(selectedGroup: .x25519).extensionData
-        let unoffered = Extension.KeyShare.HelloRetryRequest(selectedGroup: .secp384r1).extensionData
-        for extensions in [[Self.modern()], [Self.modern(), share], [Self.modern(), cookie, unoffered], [cookie]] {
+        let shared = Extension.KeyShare.HelloRetryRequest(selectedGroup: .secp256r1).extensionData
+        let unoffered = Extension.KeyShare.HelloRetryRequest(selectedGroup: .secp521r1).extensionData
+        for extensions in [[Self.modern()], [Self.modern(), share], [Self.modern(), shared], [Self.modern(), cookie, unoffered], [cookie]] {
             #expect(throws: TLS.Error.aborted(.illegalParameter)) { try Self.answer(to: Self.request(extensions)) }
+        }
+    }
+
+    @Test func `a request for secp384r1 is answered with that share alone, with or without a cookie`() throws {
+        let group = Extension.KeyShare.HelloRetryRequest(selectedGroup: .secp384r1).extensionData
+        let cookie = try Extension.Cookie(cookie: Self.cookie).extensionData
+        for extensions in [[Self.modern(), group], [Self.modern(), group, cookie]] {
+            var handshake = try Self.handshake()
+            var shares = try handshake.shares()
+            let second = try handshake.retry(after: Self.request(extensions), shares: &shares)
+            let hello = try IETF.RFC.`9846`.Handshake.ClientHello(binary: second.dropFirst(4))
+            let data = try #require(hello.extensions.first { $0.type == .keyShare })
+            let entries = try Extension.KeyShare.ClientHello(binary: data.data).clientShares
+            #expect(entries.map(\.group) == [.secp384r1])
+            #expect(entries.first?.keyExchange.count == 97)
+            #expect(hello.extensions.contains { $0.type == .cookie } == (extensions.count == 3))
+        }
+    }
+
+    @Test func `a server may not answer with a group the client sent no share for`() throws {
+        var handshake = try Self.handshake()
+        let shares = try handshake.shares()
+        let share = try Extension.KeyShare.ServerHello(
+            serverShare: Extension.KeyShare.Entry(group: .secp384r1, keyExchange: [Byte](repeating: Byte(4 as UInt8), count: 97))
+        ).extensionData
+        #expect(throws: TLS.Error.aborted(.illegalParameter)) {
+            try handshake.share(of: Self.hello(echo: Self.session, [Self.modern(), share]), among: shares.sent)
         }
     }
 

@@ -42,14 +42,14 @@ extension TLS.Handshake {
     where Reader.End == Void, Writer.End == Void, Reader.Failure == Writer.Failure {
         typealias Failure = TLS.Failure<Reader.Failure>
 
-        let shares = try Failure.lifting { () throws(TLS.Error) in try shares() }
+        var shares = try Failure.lifting { () throws(TLS.Error) in try shares() }
         try await writer.send(try Failure.lifting { () throws(TLS.Error) in try hello(shares: shares) })
 
         var first = try await reader.message()
         if Self.isRetry(first) {
             let second = try Failure.lifting { [pending = reader.messages.pending] () throws(TLS.Error) in
                 guard pending == 0 else { throw .aborted(.unexpectedMessage) }
-                return try retry(after: first, shares: shares)
+                return try retry(after: first, shares: &shares)
             }
             try await writer.send(IETF.RFC.`5246`.ChangeCipherSpec().bytes, type: .changeCipherSpec)
             try await writer.send(second)
@@ -117,7 +117,7 @@ extension TLS.Handshake {
         on hello: IETF.RFC.`9846`.Handshake.ServerHello,
         shares: Shares
     ) throws(TLS.Error) -> Agreed {
-        var shared = try shares.secret(with: try share(of: hello))
+        var shared = try shares.secret(with: try share(of: hello, among: shares.sent))
         var input = TLS.Suite.bytes(shared)
         defer {
             CPU.Secret.wipe(&shared)
@@ -242,7 +242,7 @@ extension TLS.Handshake {
 
     mutating func retry(
         after message: IETF.RFC.`9846`.Handshake.Message,
-        shares: Shares
+        shares: inout Shares
     ) throws(TLS.Error) -> [Byte] {
         let request = try decode(message)
         guard request.cipherSuite == TLS.Suite.identifier, request.legacySessionIDEcho == session else {
@@ -251,13 +251,12 @@ extension TLS.Handshake {
         let cookies = request.extensions.filter { $0.type == .cookie }
         try admit(request.extensions.filter { $0.type != .cookie }, among: [.supportedVersions, .keyShare])
         try selectVersion(in: request.extensions)
-        guard !request.extensions.contains(where: { $0.type == .keyShare }) else { throw .aborted(.illegalParameter) }
-        guard cookies.count == 1, let data = cookies.first else { throw .aborted(.illegalParameter) }
-        let cookie: IETF.RFC.`9846`.Extension.Cookie
-        do throws(IETF.RFC.`9846`.Extension.Cookie.Error) {
-            cookie = try IETF.RFC.`9846`.Extension.Cookie(binary: data.data)
-        } catch {
-            throw .aborted(.decodeError)
+        let group = try selectedGroup(in: request.extensions, sent: shares.sent)
+        guard cookies.count <= 1, group != nil || !cookies.isEmpty else { throw .aborted(.illegalParameter) }
+        let cookie = try cookies.first.map { data throws(TLS.Error) in try decode(cookie: data) }
+        if let group {
+            try generate(group, in: &shares)
+            shares.sent = [group]
         }
         let second = try clientHello(random: clientRandom, shares: try shares.entries(), cookie: cookie)
         do throws(IETF.RFC.`9846`.Handshake.Message.Error) {
@@ -273,6 +272,31 @@ extension TLS.Handshake {
         return second.message.bytes
     }
 
+    func selectedGroup(
+        in extensions: [IETF.RFC.`9846`.Extension.Data],
+        sent: [IETF.RFC.`9846`.Extension.NamedGroup]
+    ) throws(TLS.Error) -> IETF.RFC.`9846`.Extension.NamedGroup? {
+        guard let data = extensions.first(where: { $0.type == .keyShare }) else { return nil }
+        let request: IETF.RFC.`9846`.Extension.KeyShare.HelloRetryRequest
+        do throws(IETF.RFC.`9846`.Extension.KeyShare.Error) {
+            request = try IETF.RFC.`9846`.Extension.KeyShare.HelloRetryRequest(binary: data.data)
+        } catch {
+            throw .aborted(.decodeError)
+        }
+        guard Shares.groups.contains(request.selectedGroup), !sent.contains(request.selectedGroup) else {
+            throw .aborted(.illegalParameter)
+        }
+        return request.selectedGroup
+    }
+
+    func decode(cookie data: IETF.RFC.`9846`.Extension.Data) throws(TLS.Error) -> IETF.RFC.`9846`.Extension.Cookie {
+        do throws(IETF.RFC.`9846`.Extension.Cookie.Error) {
+            return try IETF.RFC.`9846`.Extension.Cookie(binary: data.data)
+        } catch {
+            throw .aborted(.decodeError)
+        }
+    }
+
     func decode(
         _ message: IETF.RFC.`9846`.Handshake.Message
     ) throws(TLS.Error) -> IETF.RFC.`9846`.Handshake.ServerHello {
@@ -282,8 +306,9 @@ extension TLS.Handshake {
         } catch {
             throw .aborted(.decodeError)
         }
-        guard hello.legacyCompressionMethod == 0 else { throw .aborted(.illegalParameter) }
-        guard hello.legacyVersion == .tls1_2 else { throw .aborted(.protocolVersion) }
+        let modern = retried || hello.extensions.contains { $0.type == .supportedVersions }
+        guard hello.legacyCompressionMethod == 0 else { throw .aborted(modern ? .decodeError : .illegalParameter) }
+        guard hello.legacyVersion == .tls1_2 else { throw .aborted(retried ? .decodeError : .protocolVersion) }
         return hello
     }
 
@@ -321,7 +346,10 @@ extension TLS.Handshake {
         return hello
     }
 
-    func share(of hello: IETF.RFC.`9846`.Handshake.ServerHello) throws(TLS.Error) -> IETF.RFC.`9846`.Extension.KeyShare.Entry {
+    func share(
+        of hello: IETF.RFC.`9846`.Handshake.ServerHello,
+        among sent: [IETF.RFC.`9846`.Extension.NamedGroup]
+    ) throws(TLS.Error) -> IETF.RFC.`9846`.Extension.KeyShare.Entry {
         guard let data = hello.extensions.first(where: { $0.type == .keyShare }) else {
             throw .aborted(.missingExtension)
         }
@@ -331,7 +359,7 @@ extension TLS.Handshake {
         } catch {
             throw .aborted(.decodeError)
         }
-        guard Shares.groups.contains(share.serverShare.group) else { throw .aborted(.illegalParameter) }
+        guard sent.contains(share.serverShare.group) else { throw .aborted(.illegalParameter) }
         return share.serverShare
     }
 

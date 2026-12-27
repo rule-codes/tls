@@ -39,8 +39,10 @@
         @Test(arguments: [
             ("ecdsa", "X25519", IETF.RFC.`9846`.Extension.NamedGroup.x25519, 0xC02B as UInt16),
             ("ecdsa", "P-256", .secp256r1, 0xC02B),
+            ("ecdsa", "P-384", .secp384r1, 0xC02B),
             ("rsa", "X25519", .x25519, 0xC02F),
             ("rsa", "P-256", .secp256r1, 0xC02F),
+            ("rsa", "P-384", .secp384r1, 0xC02F),
         ])
         func `A handshake with openssl s_server -tls1_2 completes in TLS 1.2`(
             _ certificate: Swift.String,
