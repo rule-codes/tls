@@ -5,12 +5,6 @@
   "RFC 9846 section 4.2.3 has the client refuse a ServerHello whose legacy_version is not 0x0303; this test asks the client to ignore it, as section 4.3.1 also reads.": [
     "8446-oysw9PbeiT client.tls13.rfc8446.SupportedVersions.invalidLegacyVersion"
   ],
-  "TLS-Anvil's scan finds no TLS 1.3 group of the client, though the client offers x25519 and secp256r1 with a key share for each.": [
-    "8446-xhexdB876E both.tls13.rfc8446.ComplianceRequirements.supportsSecp256r1"
-  ],
-  "TLS-Anvil ends with an error of its own before it connects: its scan found no TLS 1.3 group, and the test asks for one.": [
-    "8446-bfziReZMw4 client.tls13.rfc8446.HelloRetryRequest.helloRetryRequestsUnofferedTls13CipherSuite"
-  ],
   "TLS-Anvil often sends the record it means to damage unaltered, and the client rightly accepts it; where the record is damaged, the client answers bad_record_mac.": [
     "8446-GNEMTQXXpq both.tls13.rfc8446.RecordProtocol.invalidCiphertext"
   ],

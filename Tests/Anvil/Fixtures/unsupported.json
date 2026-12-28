@@ -19,21 +19,7 @@
   ],
   "TLS-Anvil's scan finds no TLS 1.3 group of the client, so it cannot make the cases of a test that needs one.": [
     "7919-ZZzQLMYM3L client.tls12.rfc7919.FfDheShare.supportsOfferedFfdheGroup",
-    "8446-2v6S87AwgY client.tls13.rfc8446.HelloRetryRequest.copiesCookieValue",
-    "8446-5NRGuXE3Em client.tls13.rfc8446.HelloRetryRequest.actsCorrectlyUponHelloRetryRequest",
-    "8446-6X9hLRk9V4 client.tls13.rfc8446.HelloRetryRequest.helloRetryLegacySessionId",
-    "8446-7byKPGEA8Q client.tls13.rfc8446.HelloRetryRequest.helloRetryRequestsTls12CipherSuite",
-    "8446-FviCUju7gw client.tls13.rfc8446.HelloRetryRequest.sendSecondHelloRetryRequest",
-    "8446-KLkH56oYzC client.tls13.rfc8446.HelloRetryRequest.namedGroupDisparity",
-    "8446-QxfMDM9cBK client.tls13.rfc8446.KeyShare.ffdheShareOutOfBounds",
-    "8446-TyCkZKkVMt client.tls13.rfc8446.HelloRetryRequest.helloRetryGreaseExtension",
-    "8446-YMYRto48Jg client.tls13.rfc8446.KeyShare.rejectsPointsNotOnCurve",
-    "8446-dyTnCEsFo1 client.tls13.rfc8446.HelloRetryRequest.helloRetryCompressionValue",
-    "8446-h4RyAhoVZy client.tls13.rfc8446.KeyShare.abortsWhenSharedSecretIsZero",
-    "8446-ncR52WSgGx client.tls13.rfc8446.HelloRetryRequest.versionDisparity",
-    "8446-qN6nNMX9Sx client.tls13.rfc8446.HelloRetryRequest.helloRetryGreaseCipherSuite",
-    "8446-s2k4bG3Gz9 client.tls13.rfc8446.HelloRetryRequest.helloRetryRequestResultsInNoChanges",
-    "8446-vU6BQin9Eo client.tls13.rfc8446.HelloRetryRequest.helloRetryGreaseVersionSelected"
+    "8446-QxfMDM9cBK client.tls13.rfc8446.KeyShare.ffdheShareOutOfBounds"
   ],
   "The client does not offer the maximum fragment length extension.": [
     "6066-WpGEGtHscM client.tls12.rfc6066.MaximumFragmentLength.invalidMaximumFragmentLength",

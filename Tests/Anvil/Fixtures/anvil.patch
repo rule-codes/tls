@@ -1,3 +1,17 @@
+diff --git a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/ClientFeatureExtractionResult.java b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/ClientFeatureExtractionResult.java
+index 7416a42..ab4bf33 100644
+--- a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/ClientFeatureExtractionResult.java
++++ b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/ClientFeatureExtractionResult.java
+@@ -32,6 +32,9 @@ public class ClientFeatureExtractionResult extends FeatureExtractionResult {
+             ClientReport report, String name) {
+         ClientFeatureExtractionResult extractionResult = new ClientFeatureExtractionResult(name);
+         extractionResult.setSharedFieldsFromReport(report);
++        // The scan's TLS 1.3 group handshakes depend on their timing; the ClientHello does not.
++        extractionResult.setSupportedTls13Groups(
++                new HashSet<>(report.getClientAdvertisedNamedGroupsList()));
+         extractionResult
+                 .getSupportedCompressionMethods()
+                 .addAll(report.getClientAdvertisedCompressions());
 diff --git a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
 index ba48c43..51dc9de 100644
 --- a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
