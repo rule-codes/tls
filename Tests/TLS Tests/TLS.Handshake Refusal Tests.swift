@@ -91,6 +91,28 @@ extension `TLS.Handshake Tests`.Refusals {
         body[2 + 32 + 1 + Base.session.count + 2] = Byte(1 as UInt8)
         let hello = try IETF.RFC.`9846`.Handshake.Message(type: .serverHello, body: body)
         #expect(throws: TLS.Error.aborted(.decodeError)) { try handshake.serverHello(hello) }
+        var older = try Base.hello(echo: [], []).message.body
+        older[2 + 32 + 1 + 2] = Byte(1 as UInt8)
+        let legacy = try IETF.RFC.`9846`.Handshake.Message(type: .serverHello, body: older)
+        #expect(throws: TLS.Error.aborted(.illegalParameter)) { try handshake.serverHello(legacy) }
+    }
+
+    @Test func `a request for another share that does not hold one group is refused`() throws {
+        for octets in [[], [0], [0, 24, 0]] as [[UInt8]] {
+            let group = try Extension.Data(type: .keyShare, data: Self.bytes(octets))
+            #expect(throws: TLS.Error.aborted(.decodeError)) { try Base.answer(to: Base.request([Base.modern(), group])) }
+        }
+    }
+
+    @Test func `48 random bytes that are no P-384 scalar are drawn again`() throws {
+        let scalar = [UInt8](0x40...0x6F)
+        let chunks = [[UInt8](0x00...0x1F), [UInt8](0x20...0x3F), [UInt8](repeating: 0xFF, count: 48), [UInt8](repeating: 0, count: 48), scalar]
+        let script = TLS.Client.Test.Script(chunks: chunks)
+        var handshake = try Self.handshake(TLS.Client(verification: .unverified, random: script, time: { nil }))
+        var shares = try handshake.shares()
+        try handshake.generate(.secp384r1, in: &shares)
+        let key = try NIST.FIPS.`186`.ECDSA.P384.PrivateKey(rawRepresentation: scalar)
+        #expect(try shares.entry(for: .secp384r1).keyExchange.map(\.underlying) == key.publicKey.uncompressed)
     }
 
     @Test func `a TLS 1.3 server that names no version, another version or half of one is refused`() throws {

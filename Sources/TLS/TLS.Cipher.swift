@@ -36,7 +36,7 @@ extension TLS {
 }
 
 extension TLS.Cipher {
-    static let tagLength = 16
+    static var tagLength: Int { 16 }
 
     private static func gcm(_ key: [Byte]) throws(TLS.Error) -> NIST.SP.`800`.`38D`.GCM {
         var octets = TLS.Suite.octets(key)

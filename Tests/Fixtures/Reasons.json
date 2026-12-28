@@ -1,44 +1,16 @@
 [
   {
-    "place": "Sources/TLS/TLS.Cipher.swift decrypt precondition",
-    "digest": "75573ac60c90cb03-4f84ac1828fc75f9",
+    "place": "Sources/TLS/TLS.Writer.swift piece index",
+    "digest": "dc0c2ac624f0cade-0ed2d12eff357ee6",
     "claim": "safe",
-    "reason": "dropLast(_:) stops only for a negative count, and `static let tagLength = 16` in this file is the count. Of fewer than 16 octets it leaves none.",
-    "writer": 9616
-  },
-  {
-    "place": "Sources/TLS/TLS.Cipher.swift decrypt precondition",
-    "digest": "73b8c19523d4c75d-4f84ac1828fc75f9",
-    "claim": "safe",
-    "reason": "suffix(_:) stops only for a negative count, and `static let tagLength = 16` in this file is the count. Of fewer than 16 octets it gives them all.",
-    "writer": 9616
-  },
-  {
-    "place": "Sources/TLS/TLS.Writer.swift send precondition",
-    "digest": "ec1ba4dfbbdba3f4-9f6ddb961078205b",
-    "claim": "safe",
-    "reason": "prefix(_:) stops only for a negative count, and the count is `static let longest = 16_384` in TLS.Record.swift. Of a shorter message it gives all.",
-    "writer": 9616
-  },
-  {
-    "place": "Sources/TLS/TLS.Writer.swift send precondition",
-    "digest": "3d0541907b70f188-9f6ddb961078205b",
-    "claim": "safe",
-    "reason": "dropFirst(_:) stops only for a negative count, and the count is `static let longest = 16_384` in TLS.Record.swift. Of a shorter message it leaves nothing, which ends the loop.",
+    "reason": "extracting(first:) stops only for a negative length and gives the whole span where it is shorter. The length is `static var longest: Int { 16_384 }` in TLS.Record.swift.",
     "writer": 9616
   },
   {
     "place": "Sources/TLS/TLS.Writer.swift piece index",
-    "digest": "faeb999fd20a77f7-f9cece522a4379ec",
+    "digest": "aa2ef0f90afad1e8-0ed2d12eff357ee6",
     "claim": "safe",
-    "reason": "extracting(first:) stops only for a negative length and gives the whole span where it is shorter. The length is `static let longest = 16_384` in TLS.Record.swift.",
-    "writer": 9616
-  },
-  {
-    "place": "Sources/TLS/TLS.Writer.swift piece index",
-    "digest": "64c609c9128ae2f2-f9cece522a4379ec",
-    "claim": "safe",
-    "reason": "extracting(droppingFirst:) stops only for a negative length and gives an empty span where the span is shorter. The length is `static let longest = 16_384` in TLS.Record.swift.",
+    "reason": "extracting(droppingFirst:) stops only for a negative length and gives an empty span where the span is shorter. The length is `static var longest: Int { 16_384 }` in TLS.Record.swift.",
     "writer": 9616
   },
   {
@@ -53,6 +25,174 @@
     "digest": "7bf34054b7f14b75",
     "claim": "unreachable",
     "reason": "No input reaches it. TLS.Trust.Key.init(_:) throws only where the DER serializer does, and for a SubjectPublicKeyInfo that writes an object identifier, parameters that are DER already and a bit string, none of which it can refuse. The initializer is public and says that it throws, because the serializer's requirement does, so the compiler asks for the catch.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Cipher.swift TLS.Cipher.init call",
+    "digest": "8bc19730462a4b01",
+    "claim": "unnoticeable",
+    "reason": "The call clears `key` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Cipher.swift TLS.Cipher.gcm call",
+    "digest": "c74a2c4cdf593daa",
+    "claim": "unnoticeable",
+    "reason": "The call clears `octets` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Cipher.swift TLS.Cipher.gcm call",
+    "digest": "5530c070307e0520",
+    "claim": "unnoticeable",
+    "reason": "The call hands the address of `octets` to an empty instruction, by which `rule codes secrets` follows a secret through a release build. It changes no byte, so every result is the same without it.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Cipher.swift TLS.Cipher.next call",
+    "digest": "5187c2e987fa0316",
+    "claim": "unnoticeable",
+    "reason": "The call clears `current` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Cipher.swift TLS.Cipher.next call",
+    "digest": "9bed7690ebe20550",
+    "claim": "unnoticeable",
+    "reason": "The call clears `next` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Client.Identity.swift TLS.Client.Identity.key call",
+    "digest": "a9694c3302008b1a",
+    "claim": "unnoticeable",
+    "reason": "The call clears `octets` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Legacy.swift TLS.Handshake.keys call",
+    "digest": "61f5dd4e8b53027b",
+    "claim": "unnoticeable",
+    "reason": "The call clears `secret` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.Shares.secret call",
+    "digest": "32fda91a824ae92d",
+    "claim": "unnoticeable",
+    "reason": "The call clears `shared` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.Shares.secret call",
+    "digest": "4b38e40d913e87cd",
+    "claim": "unnoticeable",
+    "reason": "The call hands the address of `shared` to an empty instruction, by which `rule codes secrets` follows a secret through a release build. It changes no byte, so every result is the same without it.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.Shares.secret call",
+    "digest": "3510a94c994d5f74",
+    "claim": "unnoticeable",
+    "reason": "The call clears `shared` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.Shares.secret call",
+    "digest": "a73fd06249454212",
+    "claim": "unnoticeable",
+    "reason": "The call hands the address of `shared` to an empty instruction, by which `rule codes secrets` follows a secret through a release build. It changes no byte, so every result is the same without it.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.Shares.secret call",
+    "digest": "cac03e6888d40ddb",
+    "claim": "unnoticeable",
+    "reason": "The call clears `shared` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.Shares.secret call",
+    "digest": "93103e122fd44095",
+    "claim": "unnoticeable",
+    "reason": "The call hands the address of `shared` to an empty instruction, by which `rule codes secrets` follows a secret through a release build. It changes no byte, so every result is the same without it.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.shares call",
+    "digest": "9cfd7e7529f26a37",
+    "claim": "unnoticeable",
+    "reason": "The call clears `x25519` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.shares call",
+    "digest": "5dbf362b6affbd26",
+    "claim": "unnoticeable",
+    "reason": "The call clears `scalar` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.Shares.swift TLS.Handshake.generate call",
+    "digest": "06c28fc9e68eecc7",
+    "claim": "unnoticeable",
+    "reason": "The call clears `scalar` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.run call",
+    "digest": "ffcde8da34857ecb",
+    "claim": "unnoticeable",
+    "reason": "The call clears `agreed.secret` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.run call",
+    "digest": "c59a20b8dbca25b4",
+    "claim": "unnoticeable",
+    "reason": "The call clears `agreed.client` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.run call",
+    "digest": "63925c9fc14655af",
+    "claim": "unnoticeable",
+    "reason": "The call clears `agreed.server` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.agree call",
+    "digest": "6a0e25b56df1f173",
+    "claim": "unnoticeable",
+    "reason": "The call clears `shared` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.application call",
+    "digest": "362c8ee3e5b035e4",
+    "claim": "unnoticeable",
+    "reason": "The call clears `derived` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.application call",
+    "digest": "00a1226317f79be6",
+    "claim": "unnoticeable",
+    "reason": "The call clears `secret` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.application call",
+    "digest": "93ca20a62f2f1f0d",
+    "claim": "unnoticeable",
+    "reason": "The call clears `client` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
+    "writer": 9616
+  },
+  {
+    "place": "Sources/TLS/TLS.Handshake.swift TLS.Handshake.application call",
+    "digest": "4d2d8332e7fea836",
+    "claim": "unnoticeable",
+    "reason": "The call clears `server` at the end of its use, and nothing reads it afterwards. Without it every result is the same; only what freed memory still holds differs.",
     "writer": 9616
   }
 ]

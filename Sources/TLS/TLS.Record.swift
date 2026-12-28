@@ -8,5 +8,5 @@ extension TLS {
 }
 
 extension TLS.Record {
-    static let longest = 16_384
+    static var longest: Int { 16_384 }
 }
