@@ -205,6 +205,7 @@ extension TLS.Handshake {
         }
         var secret = try shares.secret(with: server)
         defer { CPU.Secret.wipe(&secret) }
+        unsafe CPU.Secret.mark(secret.span.bytes)
         let point = try shares.entry(for: params.namedCurve).keyExchange
         var messages: [[Byte]] = []
         let identity = requested.flatMap { identity(for: $0) }
@@ -271,6 +272,7 @@ extension TLS.Handshake {
             handshakeHash: transcript.hash(using: TLS.Suite.witness),
             prf: TLS.Suite.prf
         )
+        unsafe CPU.Secret.mark(expected.verifyData.span.bytes)
         guard expected.verifyData.count == message.body.count, Self.equal(expected.verifyData, message.body) else {
             throw .aborted(.decryptError)
         }

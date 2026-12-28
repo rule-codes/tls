@@ -12,18 +12,23 @@ extension TLS {
         var sequence: UInt64 = 0
 
         init(secret: [Byte]) throws(TLS.Error) {
+            unsafe CPU.Secret.mark(secret.span.bytes)
             var key = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
                 try IETF.RFC.`9846`.KeySchedule.writeKey(TLS.Suite.witness, secret: secret, keyLength: TLS.Suite.keyLength)
             }
             defer { CPU.Secret.wipe(&key) }
+            unsafe CPU.Secret.mark(key.span.bytes)
             let iv = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
                 try IETF.RFC.`9846`.KeySchedule.writeIV(TLS.Suite.witness, secret: secret, ivLength: TLS.Suite.ivLength)
             }
+            unsafe CPU.Secret.mark(iv.span.bytes)
             gcm = try Self.gcm(key)
             form = .tls1_3(iv: iv, secret: CPU.Secret.Buffer(copying: secret))
         }
 
         init(key: [Byte], salt: [Byte]) throws(TLS.Error) {
+            unsafe CPU.Secret.mark(key.span.bytes)
+            unsafe CPU.Secret.mark(salt.span.bytes)
             gcm = try Self.gcm(key)
             form = .tls1_2(salt: salt)
         }
@@ -36,6 +41,7 @@ extension TLS.Cipher {
     private static func gcm(_ key: [Byte]) throws(TLS.Error) -> NIST.SP.`800`.`38D`.GCM {
         var octets = TLS.Suite.octets(key)
         defer { CPU.Secret.wipe(&octets) }
+        CPU.Secret.mark(octets.span.bytes)
         return try TLS.Error.internally { () throws(NIST.FIPS.`197`.Error) in
             NIST.SP.`800`.`38D`.GCM(key: try NIST.FIPS.`197`.Key(octets))
         }
@@ -49,10 +55,12 @@ extension TLS.Cipher {
     func next() throws(TLS.Error) -> Self {
         guard var current = secret else { throw .aborted(.unexpectedMessage) }
         defer { CPU.Secret.wipe(&current) }
+        unsafe CPU.Secret.mark(current.span.bytes)
         var next = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
             try IETF.RFC.`9846`.KeySchedule.nextApplicationTrafficSecret(TLS.Suite.witness, secret: current)
         }
         defer { CPU.Secret.wipe(&next) }
+        unsafe CPU.Secret.mark(next.span.bytes)
         return try Self(secret: next)
     }
 
@@ -60,6 +68,7 @@ extension TLS.Cipher {
         let sealed: [Byte]
         switch form {
         case .tls1_3(let iv, _):
+            unsafe CPU.Secret.mark(iv.span.bytes)
             do {
                 let inner = try IETF.RFC.`9846`.Record.InnerPlaintext(content: content, type: type).bytes
                 let header = try IETF.RFC.`9846`.Record.Protection.additionalData(
@@ -77,6 +86,7 @@ extension TLS.Cipher {
             }
 
         case .tls1_2(let salt):
+            unsafe CPU.Secret.mark(salt.span.bytes)
             do {
                 let nonce = try IETF.RFC.`5288`.Nonce(salt: salt, sequenceNumber: sequence)
                 let box = try gcm.encrypt(
@@ -97,6 +107,7 @@ extension TLS.Cipher {
     mutating func open(_ fragment: [Byte], type: IETF.RFC.`9846`.ContentType) throws(TLS.Error) -> TLS.Record {
         switch form {
         case .tls1_3(let iv, _):
+            unsafe CPU.Secret.mark(iv.span.bytes)
             guard type == .applicationData else { throw .aborted(.unexpectedMessage) }
             guard fragment.count >= Self.tagLength else { throw .aborted(.decodeError) }
             let plaintext: [UInt8]
@@ -119,6 +130,7 @@ extension TLS.Cipher {
             }
 
         case .tls1_2(let salt):
+            unsafe CPU.Secret.mark(salt.span.bytes)
             let explicit = IETF.RFC.`5288`.Nonce.explicitLength
             let sealed = fragment.dropFirst(explicit)
             guard sealed.count >= Self.tagLength else { throw .aborted(.decodeError) }

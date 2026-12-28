@@ -63,6 +63,9 @@ extension TLS.Handshake {
             guard pending == 0 else { throw .aborted(.unexpectedMessage) }
             return try agree(on: hello, shares: shares)
         }
+        unsafe CPU.Secret.mark(agreed.secret.span.bytes)
+        unsafe CPU.Secret.mark(agreed.client.span.bytes)
+        unsafe CPU.Secret.mark(agreed.server.span.bytes)
         defer {
             CPU.Secret.wipe(&agreed.secret)
             CPU.Secret.wipe(&agreed.client)
@@ -119,10 +122,13 @@ extension TLS.Handshake {
     ) throws(TLS.Error) -> Agreed {
         var shared = try shares.secret(with: try share(of: hello, among: shares.sent))
         defer { CPU.Secret.wipe(&shared) }
+        unsafe CPU.Secret.mark(shared.span.bytes)
         let witness = TLS.Suite.witness
         return try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
             let derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(witness))
+            unsafe CPU.Secret.mark(derived.span.bytes)
             let secret = IETF.RFC.`9846`.KeySchedule.handshakeSecret(witness, previousDerived: derived, sharedSecret: shared)
+            unsafe CPU.Secret.mark(secret.span.bytes)
             let hash = transcript.hash(using: witness)
             return Agreed(
                 secret: secret,
@@ -133,14 +139,17 @@ extension TLS.Handshake {
     }
 
     private func application(after handshakeSecret: [Byte]) throws(TLS.Error) -> (client: TLS.Cipher, server: TLS.Cipher) {
+        unsafe CPU.Secret.mark(handshakeSecret.span.bytes)
         let witness = TLS.Suite.witness
         var (client, server) = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
             var derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: handshakeSecret)
+            unsafe CPU.Secret.mark(derived.span.bytes)
             var secret = IETF.RFC.`9846`.KeySchedule.mainSecret(witness, previousDerived: derived)
             defer {
                 CPU.Secret.wipe(&derived)
                 CPU.Secret.wipe(&secret)
             }
+            unsafe CPU.Secret.mark(secret.span.bytes)
             let hash = transcript.hash(using: witness)
             return (
                 try IETF.RFC.`9846`.KeySchedule.clientApplicationTrafficSecret0(witness, mainSecret: secret, transcriptHash: hash),
@@ -151,6 +160,8 @@ extension TLS.Handshake {
             CPU.Secret.wipe(&client)
             CPU.Secret.wipe(&server)
         }
+        unsafe CPU.Secret.mark(client.span.bytes)
+        unsafe CPU.Secret.mark(server.span.bytes)
         return (try TLS.Cipher(secret: client), try TLS.Cipher(secret: server))
     }
 
@@ -158,6 +169,7 @@ extension TLS.Handshake {
         to request: IETF.RFC.`9846`.Handshake.CertificateRequest?,
         secret: [Byte]
     ) throws(TLS.Error) -> [[Byte]] {
+        unsafe CPU.Secret.mark(secret.span.bytes)
         var answers = try request.map { request throws(TLS.Error) in try authenticate(request) } ?? []
         let verify = try verifyData(secret: secret)
         let finished = try TLS.Error.internally { () throws(IETF.RFC.`9846`.Handshake.Finished.Error) in
@@ -535,7 +547,9 @@ extension TLS.Handshake {
 
     mutating func finished(_ message: IETF.RFC.`9846`.Handshake.Message, secret: [Byte]) throws(TLS.Error) {
         guard message.type == .finished else { throw .aborted(.unexpectedMessage) }
+        unsafe CPU.Secret.mark(secret.span.bytes)
         let expected = try verifyData(secret: secret)
+        unsafe CPU.Secret.mark(expected.span.bytes)
         guard expected.count == message.body.count, Self.equal(expected, message.body) else {
             throw .aborted(.decryptError)
         }
@@ -543,18 +557,21 @@ extension TLS.Handshake {
     }
 
     func verifyData(secret: [Byte]) throws(TLS.Error) -> [Byte] {
+        unsafe CPU.Secret.mark(secret.span.bytes)
         let witness = TLS.Suite.witness
         return try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
             let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(witness, baseKey: secret)
+            unsafe CPU.Secret.mark(key.span.bytes)
             return IETF.RFC.`9846`.KeySchedule.finishedVerifyData(witness, finishedKey: key, transcriptHash: transcript.hash(using: witness))
         }
     }
 
     static func equal(_ lhs: [Byte], _ rhs: [Byte]) -> Bool {
+        unsafe CPU.Secret.mark(lhs.span.bytes)
         var difference: UInt8 = 0
         for (left, right) in zip(lhs, rhs) {
             difference |= left.underlying ^ right.underlying
         }
-        return difference == 0
+        return CPU.Secret.release(difference) == 0
     }
 }

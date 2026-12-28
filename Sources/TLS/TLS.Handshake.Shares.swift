@@ -57,12 +57,14 @@ extension TLS.Handshake.Shares {
             for index in 0..<32 { key[index] = octets[index] }
             guard var shared = X25519.sharedSecret(privateKey: x25519.value, publicKey: key) else { throw .aborted(.illegalParameter) }
             defer { CPU.Secret.wipe(&shared) }
+            CPU.Secret.mark(shared.span.bytes)
             return TLS.Suite.bytes(shared)
 
         case .secp256r1:
             do throws(P256.Error) {
                 var shared = try NIST.SP.`800`.`56A`.ECC.CDH.secret(of: p256, with: P256.PublicKey(uncompressed: octets))
                 defer { CPU.Secret.wipe(&shared) }
+                CPU.Secret.mark(shared.span.bytes)
                 return TLS.Suite.bytes(shared)
             } catch {
                 throw .aborted(.illegalParameter)
@@ -73,6 +75,7 @@ extension TLS.Handshake.Shares {
             do throws(P384.Error) {
                 var shared = try NIST.SP.`800`.`56A`.ECC.CDH.secret(of: p384, with: P384.PublicKey(uncompressed: octets))
                 defer { CPU.Secret.wipe(&shared) }
+                CPU.Secret.mark(shared.span.bytes)
                 return TLS.Suite.bytes(shared)
             } catch {
                 throw .aborted(.illegalParameter)
