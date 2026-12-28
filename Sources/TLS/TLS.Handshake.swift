@@ -63,9 +63,6 @@ extension TLS.Handshake {
             guard pending == 0 else { throw .aborted(.unexpectedMessage) }
             return try agree(on: hello, shares: shares)
         }
-        unsafe CPU.Secret.mark(agreed.secret.span.bytes)
-        unsafe CPU.Secret.mark(agreed.client.span.bytes)
-        unsafe CPU.Secret.mark(agreed.server.span.bytes)
         defer {
             CPU.Secret.wipe(&agreed.secret)
             CPU.Secret.wipe(&agreed.client)
