@@ -32,8 +32,14 @@ extension TLS.Trust {
 }
 
 extension TLS.Trust {
-    public init(anchors: [IETF.RFC.`5280`.TrustAnchor], distrusted: [IETF.RFC.`5280`.Certificate] = []) {
-        self.init(anchors: anchors, public: [], distrusted: distrusted)
+    public init(
+        anchors: [IETF.RFC.`5280`.TrustAnchor],
+        distrusted: [IETF.RFC.`5280`.Certificate] = [],
+        pins: [Pin] = [],
+        policy: IETF.RFC.`5280`.Path.Policy = IETF.RFC.`5280`.Path.Policy(),
+        revocation: IETF.RFC.`5280`.Revocation? = nil
+    ) {
+        self.init(anchors: anchors, public: [], distrusted: distrusted, pins: pins, policy: policy, revocation: revocation)
     }
 
     public var `anchors under which a wildcard over one label counts`: [IETF.RFC.`5280`.TrustAnchor] {
