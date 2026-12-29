@@ -13,6 +13,8 @@ extension TLS {
     public struct Trust: Sendable, Hashable {
         public let anchors: [IETF.RFC.`5280`.TrustAnchor]
 
+        public let `public`: [IETF.RFC.`5280`.TrustAnchor]
+
         public var distrusted: [IETF.RFC.`5280`.Certificate] = []
 
         public var pins: [Pin] = []
@@ -26,6 +28,16 @@ extension TLS {
 extension TLS.Trust {
     public init(certificates: [IETF.RFC.`5280`.Certificate], distrusted: [IETF.RFC.`5280`.Certificate] = []) {
         self.init(anchors: certificates.compactMap { IETF.RFC.`5280`.TrustAnchor($0) }, distrusted: distrusted)
+    }
+}
+
+extension TLS.Trust {
+    public init(anchors: [IETF.RFC.`5280`.TrustAnchor], distrusted: [IETF.RFC.`5280`.Certificate] = []) {
+        self.init(anchors: anchors, public: [], distrusted: distrusted)
+    }
+
+    public var `anchors under which a wildcard over one label counts`: [IETF.RFC.`5280`.TrustAnchor] {
+        `public`.isEmpty ? anchors : anchors.filter { !`public`.contains($0) }
     }
 }
 
@@ -78,10 +90,11 @@ extension TLS.Trust {
         for anchor in base ?? [] where !blocked.distrusts(anchor) && !anchors.contains(anchor) {
             anchors.append(anchor)
         }
+        let known = added.isEmpty ? anchors : anchors.filter { !added.contains($0) }
         for anchor in added where !blocked.distrusts(anchor) && !anchors.contains(anchor) {
             anchors.append(anchor)
         }
-        return TLS.Trust(anchors: anchors, distrusted: blocked.distrusted)
+        return TLS.Trust(anchors: anchors, public: known, distrusted: blocked.distrusted)
     }
 
     static func contents(of location: Swift.String) -> [Byte]? {
@@ -164,9 +177,26 @@ extension TLS.Trust {
     ) throws(Error) {
         guard let leaf = chain.first else { throw .empty }
         guard !distrusts(leaf) else { throw .distrusted }
-        try Self.identify(leaf, as: reference)
+        let isNamed = try Self.identify(leaf, as: reference)
         try Self.authorizeServer(leaf)
         guard TLS.Signature.supports(leaf.tbsCertificate.subjectPublicKeyInfo) else { throw .unsupported }
+        guard !isNamed, !`public`.isEmpty else { return try route(to: leaf, through: chain, from: anchors, for: reference, at: time) }
+        do throws(Error) {
+            let anchors = `anchors under which a wildcard over one label counts`
+            return try route(to: leaf, through: chain, from: anchors, for: reference, at: time)
+        } catch {
+            try route(to: leaf, through: chain, from: anchors, for: reference, at: time)
+            throw .identity
+        }
+    }
+
+    private func route(
+        to leaf: IETF.RFC.`5280`.Certificate,
+        through chain: [IETF.RFC.`5280`.Certificate],
+        from anchors: [IETF.RFC.`5280`.TrustAnchor],
+        for reference: IETF.RFC.`9525`.Reference,
+        at time: IETF.RFC.`5280`.Time
+    ) throws(Error) {
         let pinned = pins.reduce(into: Swift.Set<Key>()) { keys, pin in
             if pin.applies(to: reference) { keys.formUnion(pin.keys) }
         }
@@ -278,7 +308,7 @@ extension TLS.Trust {
         }
     }
 
-    static func identify(_ leaf: IETF.RFC.`5280`.Certificate, as reference: IETF.RFC.`9525`.Reference) throws(Error) {
+    static func identify(_ leaf: IETF.RFC.`5280`.Certificate, as reference: IETF.RFC.`9525`.Reference) throws(Error) -> Bool {
         let identifier = IETF.RFC.`5280`.SubjectAlternativeName.extensionID
         guard let found = leaf.tbsCertificate.extensions.first(where: { $0.extnID == identifier }) else {
             throw .identity
@@ -289,6 +319,13 @@ extension TLS.Trust {
         } catch {
             throw .malformed(error)
         }
+        if names.names.contains(where: { !isWildcardOverOneLabel($0) && reference.matches($0) }) { return true }
         guard reference.matches(names) else { throw .identity }
+        return false
+    }
+
+    private static func isWildcardOverOneLabel(_ name: IETF.RFC.`5280`.GeneralName) -> Bool {
+        guard case .dNSName(let presented) = name, presented.bytes.starts(with: "*.".utf8) else { return false }
+        return !presented.bytes.dropFirst(2).contains(UInt8(ascii: "."))
     }
 }

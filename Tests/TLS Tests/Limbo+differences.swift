@@ -59,8 +59,7 @@ extension Limbo {
         ],
         .publicSuffix: [
             .accepted: [
-                "webpki::san::public-suffix-multi-label-wildcard-san",
-                "webpki::san::public-suffix-wildcard-san",
+                "webpki::san::public-suffix-multi-label-wildcard-san"
             ]
         ],
         .depth: [

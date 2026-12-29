@@ -16,27 +16,35 @@
                 candidates.append(unsafe unsafeBitCast(CFArrayGetValueAtIndex(anchors, index), to: SecCertificate.self))
             }
             let domains: [SecTrustSettingsDomain] = [.user, .admin, .system]
+            var given = Set<[UInt8]>()
             for domain in domains {
                 var added: CFArray?
                 guard unsafe SecTrustSettingsCopyCertificates(domain, &added) == errSecSuccess, let added else { continue }
                 for index in 0..<CFArrayGetCount(added) {
-                    candidates.append(unsafe unsafeBitCast(CFArrayGetValueAtIndex(added, index), to: SecCertificate.self))
+                    let certificate = unsafe unsafeBitCast(CFArrayGetValueAtIndex(added, index), to: SecCertificate.self)
+                    candidates.append(certificate)
+                    if domain != .system { given.insert(contents(of: certificate)) }
                 }
             }
             var seen = Set<[UInt8]>()
             var judged: [(certificate: [UInt8], verdict: Verdict)] = []
             judged.reserveCapacity(candidates.count)
             for certificate in candidates {
-                let data = SecCertificateCopyData(certificate)
-                let bytes = unsafe Array(UnsafeBufferPointer(start: CFDataGetBytePtr(data), count: CFDataGetLength(data)))
+                let bytes = contents(of: certificate)
                 guard seen.insert(bytes).inserted else { continue }
                 judged.append((bytes, verdict(on: certificate, domains: domains)))
             }
-            return TLS.Trust(judged)
+            return TLS.Trust(judged, added: given)
         }
 
-        internal init(_ judged: [(certificate: [UInt8], verdict: Verdict)]) {
-            var trusted: [IETF.RFC.`5280`.Certificate] = []
+        private static func contents(of certificate: SecCertificate) -> [UInt8] {
+            let data = SecCertificateCopyData(certificate)
+            return unsafe Array(UnsafeBufferPointer(start: CFDataGetBytePtr(data), count: CFDataGetLength(data)))
+        }
+
+        internal init(_ judged: [(certificate: [UInt8], verdict: Verdict)], added: Set<[UInt8]> = []) {
+            var trusted: [IETF.RFC.`5280`.TrustAnchor] = []
+            var known: [IETF.RFC.`5280`.TrustAnchor] = []
             var distrusted: [IETF.RFC.`5280`.Certificate] = []
             trusted.reserveCapacity(judged.count)
             for entry in judged where entry.verdict != .unstated {
@@ -46,9 +54,15 @@
                 } catch {
                     continue
                 }
-                if entry.verdict == .trusted { trusted.append(certificate) } else { distrusted.append(certificate) }
+                guard entry.verdict == .trusted else {
+                    distrusted.append(certificate)
+                    continue
+                }
+                guard let anchor = IETF.RFC.`5280`.TrustAnchor(certificate) else { continue }
+                trusted.append(anchor)
+                if !added.contains(entry.certificate) { known.append(anchor) }
             }
-            self.init(certificates: trusted, distrusted: distrusted)
+            self.init(anchors: trusted, public: known, distrusted: distrusted)
         }
 
         internal struct Setting: Equatable {

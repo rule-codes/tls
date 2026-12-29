@@ -558,3 +558,96 @@ extension TLS.Trust.Test.`Edge Case` {
         }
     }
 }
+
+extension TLS.Trust.Test {
+    static func trust(public known: [Swift.String], added: [Swift.String] = []) throws -> TLS.Trust {
+        let known = try TLS.Trust(pem: known.joined(separator: "\n").utf8).anchors
+        let added = try TLS.Trust(pem: added.joined(separator: "\n").utf8).anchors
+        return TLS.Trust(anchors: known + added, public: known)
+    }
+
+    static func validate(_ chain: Swift.String..., for host: Swift.String, under trust: TLS.Trust) throws {
+        try trust.validate(
+            chain.map(TLS.Fixture.certificate),
+            for: .dns(IETF.RFC.`1123`.Domain(host)),
+            at: TLS.Fixture.time()
+        )
+    }
+}
+
+extension TLS.Trust.Test.Unit {
+    @Test
+    func `A wildcard over one label counts under a root the owner added`() throws {
+        let trust = TLS.Trust(certificates: [try TLS.Fixture.certificate(TLS.Fixture.Wildcard.publicRoot)])
+        try TLS.Trust.Test.validate(TLS.Fixture.Wildcard.lanLeaf, for: "printer.lan", under: trust)
+        try TLS.Trust.Test.validate(TLS.Fixture.Wildcard.comLeaf, for: "example.com", under: trust)
+    }
+
+    @Test(arguments: [TLS.Fixture.Wildcard.comFirstLeaf, TLS.Fixture.Wildcard.comLastLeaf])
+    func `Another name beside a wildcard over one label counts under a public root, in any order`(_ leaf: Swift.String) throws {
+        let trust = try TLS.Trust.Test.trust(public: [TLS.Fixture.Wildcard.publicRoot])
+        try TLS.Trust.Test.validate(leaf, for: "example.com", under: trust)
+        #expect(throws: TLS.Trust.Error.identity) { try TLS.Trust.Test.validate(leaf, for: "other.com", under: trust) }
+    }
+
+    @Test
+    func `A wildcard over two labels counts under a public root`() throws {
+        let trust = try TLS.Trust.Test.trust(public: [TLS.Fixture.Wildcard.publicRoot])
+        try TLS.Trust.Test.validate(TLS.Fixture.Wildcard.suffixLeaf, for: "example.co.uk", under: trust)
+    }
+
+    @Test
+    func `A second route to a root the owner added is enough for a wildcard over one label`() throws {
+        let trust = try TLS.Trust.Test.trust(public: [TLS.Fixture.Wildcard.publicRoot], added: [TLS.Fixture.Wildcard.ownRoot])
+        try TLS.Trust.Test.validate(
+            TLS.Fixture.Wildcard.lanLeaf,
+            TLS.Fixture.Wildcard.crossRoot,
+            for: "printer.lan",
+            under: trust
+        )
+        #expect(throws: TLS.Trust.Error.identity) {
+            try TLS.Trust.Test.validate(TLS.Fixture.Wildcard.lanLeaf, for: "printer.lan", under: trust)
+        }
+    }
+}
+
+extension TLS.Trust.Test.`Edge Case` {
+    @Test(arguments: [TLS.Fixture.Wildcard.comLeaf, TLS.Fixture.Wildcard.capitalLeaf])
+    func `A wildcard over one label does not count under a public root`(_ leaf: Swift.String) throws {
+        let trust = try TLS.Trust.Test.trust(public: [TLS.Fixture.Wildcard.publicRoot])
+        #expect(throws: TLS.Trust.Error.identity) { try TLS.Trust.Test.validate(leaf, for: "example.com", under: trust) }
+    }
+
+    @Test
+    func `A wildcard over one label whose chain ends at no root is refused for its issuer`() throws {
+        let trust = try TLS.Trust.Test.trust(public: [TLS.Fixture.root], added: [TLS.Fixture.Wildcard.ownRoot])
+        #expect(throws: TLS.Trust.Error.unknownIssuer) {
+            try TLS.Trust.Test.validate(TLS.Fixture.Wildcard.comLeaf, for: "example.com", under: trust)
+        }
+    }
+}
+
+#if os(Linux)
+    extension TLS.Trust.Test.Unit {
+        @Test(.timeLimit(.minutes(1)))
+        func `A root of the bundle is public unless a folder of added roots holds it too`() throws {
+            let directory = "/tmp/tls-public-\(UInt64.random(in: 0...UInt64.max))"
+            try FileManager.default.createDirectory(atPath: "\(directory)/added", withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(atPath: directory) }
+            let bundle = TLS.Fixture.root + "\n" + TLS.Fixture.Wildcard.publicRoot
+            try bundle.write(toFile: "\(directory)/bundle.crt", atomically: true, encoding: .utf8)
+            try TLS.Fixture.Wildcard.publicRoot.write(toFile: "\(directory)/added/own.crt", atomically: true, encoding: .utf8)
+            let bundles = ["\(directory)/bundle.crt"]
+            let alone = try #require(try TLS.Trust.platform(store: .init(bundles: bundles)))
+            #expect(alone.public == alone.anchors)
+            #expect(throws: TLS.Trust.Error.identity) {
+                try TLS.Trust.Test.validate(TLS.Fixture.Wildcard.lanLeaf, for: "printer.lan", under: alone)
+            }
+            let added = [File.Directory("\(directory)/added")]
+            let both = try #require(try TLS.Trust.platform(store: .init(bundles: bundles, added: added)))
+            #expect(both.anchors == alone.anchors)
+            #expect(both.public == (try TLS.Trust(pem: TLS.Fixture.root.utf8).anchors))
+            try TLS.Trust.Test.validate(TLS.Fixture.Wildcard.lanLeaf, for: "printer.lan", under: both)
+        }
+    }
+#endif

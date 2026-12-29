@@ -26,7 +26,7 @@ import Testing
         #expect(differences.subtracting(listed) == [])
         #expect(listed.subtracting(differences) == [])
         #expect(cases.count == 9800)
-        #expect(cases.count - differences.count == 9746)
+        #expect(cases.count - differences.count == 9747)
     }
 
     @Test

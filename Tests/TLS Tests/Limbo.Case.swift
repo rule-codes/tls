@@ -67,7 +67,8 @@ extension Limbo.Case {
 extension Limbo.Case {
     func answer() throws -> Limbo.Answer {
         guard let reference = try reference() else { return .unasked }
-        var trust = try TLS.Trust(pem: trusted.utf8)
+        let anchors = try TLS.Trust(pem: trusted.utf8).anchors
+        var trust = TLS.Trust(anchors: anchors, public: anchors)
         if !lists.isEmpty { trust.revocation = IETF.RFC.`5280`.Revocation(lists: lists) }
         do throws(TLS.Trust.Error) {
             try trust.validate(encoded: certificates, for: reference, at: time)

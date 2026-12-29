@@ -133,11 +133,25 @@
         }
     }
 
+    extension TLS.Trust.Test.Settings {
+        @Test
+        func `A root is public unless the user or the administrator added it`() throws {
+            let certificate = [UInt8](try IETF.RFC.`7468`.Message(ascii: TLS.Trust.Test.Rijksoverheid.intermediate).contents)
+            let builtin = TLS.Trust([(certificate, .trusted)])
+            #expect(builtin.anchors.count == 1)
+            #expect(builtin.public == builtin.anchors)
+            let added = TLS.Trust([(certificate, .trusted)], added: [certificate])
+            #expect(added.anchors == builtin.anchors)
+            #expect(added.public.isEmpty)
+        }
+    }
+
     extension TLS.Trust.Test.Integration {
         @Test
         func `The system trust store holds anchors`() throws {
             let trust = try #require(TLS.Trust.system())
             #expect(!trust.anchors.isEmpty)
+            #expect(!trust.public.isEmpty)
         }
 
         @Test
