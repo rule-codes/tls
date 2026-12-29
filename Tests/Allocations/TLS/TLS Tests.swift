@@ -13,6 +13,14 @@
         }
 
         @Test(.timeLimit(.minutes(1)))
+        func `TLS.Trust gives its own anchors where none is public`() throws {
+            let trust = try Replay.trust()
+            Self.record("TLS.Trust.anchors under which a wildcard over one label counts", expected: 0) {
+                Benchmark.consume(trust.`anchors under which a wildcard over one label counts`)
+            }
+        }
+
+        @Test(.timeLimit(.minutes(1)))
         func `TLS.Trust.init(certificates:) keeps an anchor of each certificate`() throws {
             let certificates = try Replay.chain()
             // CEILING: the array of anchors, and the DER parser for the critical extensions of each certificate and for the limits an anchor keeps from them.
