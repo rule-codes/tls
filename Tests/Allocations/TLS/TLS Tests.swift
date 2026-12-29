@@ -7,9 +7,19 @@
 
     extension Allocations {
         @Test(.timeLimit(.minutes(1)))
-        func `TLS.Trust.init(anchors:) keeps the array it is given`() throws {
+        func `TLS.Trust.init(anchors:distrusted:pins:policy:revocation:) keeps the array it is given`() throws {
             let anchors = try Replay.trust().anchors
-            Self.record("TLS.Trust.init(anchors:)", expected: 0) { Benchmark.consume(TLS.Trust(anchors: anchors)) }
+            Self.record("TLS.Trust.init(anchors:distrusted:pins:policy:revocation:)", expected: 0) {
+                Benchmark.consume(TLS.Trust(anchors: anchors))
+            }
+        }
+
+        @Test(.timeLimit(.minutes(1)))
+        func `TLS.Trust.init(anchors:public:distrusted:pins:policy:revocation:) keeps the arrays it is given`() throws {
+            let anchors = try Replay.trust().anchors
+            Self.record("TLS.Trust.init(anchors:public:distrusted:pins:policy:revocation:)", expected: 0) {
+                Benchmark.consume(TLS.Trust(anchors: anchors, public: anchors))
+            }
         }
 
         @Test(.timeLimit(.minutes(1)))
