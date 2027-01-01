@@ -100,6 +100,7 @@ extension TLS.Cipher {
                 throw .aborted(.internalError)
             }
         }
+        Self.release(sealed)
         sequence += 1
         return sealed
     }
@@ -121,6 +122,7 @@ extension TLS.Cipher {
             sequence += 1
             do throws(IETF.RFC.`9846`.Record.InnerPlaintext.Error) {
                 let inner = try IETF.RFC.`9846`.Record.InnerPlaintext(binary: TLS.Suite.bytes(plaintext))
+                if inner.type == .handshake || inner.type == .alert { Self.release(inner.content) }
                 return TLS.Record(type: inner.type, content: inner.content)
             } catch {
                 switch error {
@@ -148,8 +150,14 @@ extension TLS.Cipher {
                 throw .aborted(.badRecordMac)
             }
             sequence += 1
-            return TLS.Record(type: type, content: TLS.Suite.bytes(plaintext))
+            let content = TLS.Suite.bytes(plaintext)
+            if type == .handshake || type == .alert { Self.release(content) }
+            return TLS.Record(type: type, content: content)
         }
+    }
+
+    private static func release(_ bytes: [Byte]) {
+        unsafe CPU.Secret.release(bytes.span.bytes)
     }
 
     private func decrypt(_ octets: [UInt8], nonce: [UInt8], header: [UInt8]) throws(NIST.SP.`800`.`38D`.Error) -> [UInt8] {
