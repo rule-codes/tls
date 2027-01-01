@@ -59,7 +59,6 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/socket", branch: "main", traits: ["Event"]),
         .package(url: "https://github.com/rule-codes/thread", branch: "main", traits: ["Event"]),
         .package(url: "https://github.com/rule-codes/process", branch: "main", traits: ["IO"]),
-        .package(url: "https://github.com/rule-codes/environment", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-4291", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-8259", branch: "main"),
         .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
@@ -165,7 +164,6 @@ let package = Package(
                 .product(name: "Socket Event", package: "socket", condition: .when(platforms: [.linux])),
                 .product(name: "Process", package: "process", condition: .when(platforms: [.linux])),
                 .product(name: "File System", package: "file-system", condition: .when(platforms: [.linux])),
-                .product(name: "Environment", package: "environment", condition: .when(platforms: [.linux])),
                 .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ],
             exclude: ["Fixtures"]

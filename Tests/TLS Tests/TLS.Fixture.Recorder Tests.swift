@@ -1,5 +1,4 @@
 #if os(Linux)
-    import Environment
     import File_System
     import IETF_RFC_1123
     import IETF_RFC_7301
@@ -160,7 +159,7 @@
             return text
         }
 
-        @Test(.enabled(if: Environment.read("TLS_RECORD") != nil))
+        @Test
         func `records every session again against openssl s_server`() async throws {
             var sessions: [(entry: Entry, recording: TLS.Fixture.Server.Recording)] = []
             for entry in Self.entries {
@@ -169,9 +168,9 @@
                 #expect((entry.exchange == .refused) == (recording.failure != nil), "\(entry.name): \(recording.failure ?? "no failure")")
                 sessions.append((entry, recording))
             }
-            let here = Swift.String(#filePath)
-            let folder = here[..<here.lastIndex(of: "/")!]
-            try File(File.Path(folder + "/TLS.Fixture.Session.swift")).write.atomic(Self.source(sessions))
+            let path = try File.Path.Temporary.unique(prefix: "tls-sessions-", suffix: ".swift")
+            try File(path).write.atomic(Self.source(sessions))
+            print("Sessions recorded in \(Swift.String(path)). To keep them, copy that file over TLS.Fixture.Session.swift.")
         }
     }
 #endif
