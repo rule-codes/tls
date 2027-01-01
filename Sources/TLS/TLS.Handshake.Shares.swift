@@ -57,7 +57,7 @@ extension TLS.Handshake.Shares {
             for index in 0..<32 { key[index] = octets[index] }
             guard var shared = X25519.sharedSecret(privateKey: x25519.value, publicKey: key) else { throw .aborted(.illegalParameter) }
             defer { CPU.Secret.wipe(&shared) }
-            CPU.Secret.mark(shared.span.bytes)
+            CPU.Secret.mark(&shared)
             return TLS.Suite.bytes(shared)
 
         case .secp256r1:

@@ -60,7 +60,7 @@ extension `TLS.Handshake Tests`.Refusals {
         #expect(throws: refusal) { try handshake.encryptedExtensions(stray) }
         #expect(throws: refusal) { try handshake.certificate(stray) }
         #expect(throws: refusal) { try handshake.certificateVerify(stray, key: key) }
-        #expect(throws: refusal) { try handshake.finished(stray, secret: Base.session) }
+        #expect(throws: refusal) { try handshake.finished(stray, secret: Base.secret) }
         #expect(throws: refusal) { try handshake.legacyCertificate(stray) }
         #expect(throws: refusal) { try handshake.serverKeyExchange(stray, legacy: Self.ephemeral(), key: key) }
         #expect(throws: refusal) { try handshake.serverHelloDone(stray) }
@@ -200,15 +200,15 @@ extension `TLS.Handshake Tests`.Refusals {
 
     @Test func `a Finished with another code, or a part of the right one, is refused`() throws {
         var handshake = try Base.handshake()
-        let code = try handshake.verifyData(secret: Base.session)
+        let code = try handshake.verifyData(secret: Base.secret)
         var other = code
         other[31] = Byte(other[31].underlying ^ 1)
         for body in [other, Array(code.dropLast()), code + Self.bytes([0])] {
             let finished = try IETF.RFC.`9846`.Handshake.Message(type: .finished, body: body)
-            #expect(throws: TLS.Error.aborted(.decryptError)) { try handshake.finished(finished, secret: Base.session) }
+            #expect(throws: TLS.Error.aborted(.decryptError)) { try handshake.finished(finished, secret: Base.secret) }
         }
         let finished = try IETF.RFC.`9846`.Handshake.Message(type: .finished, body: code)
-        #expect(throws: Never.self) { try handshake.finished(finished, secret: Base.session) }
+        #expect(throws: Never.self) { try handshake.finished(finished, secret: Base.secret) }
     }
 
     @Test func `a TLS 1.2 Finished with another code, or a part of the right one, is refused`() throws {

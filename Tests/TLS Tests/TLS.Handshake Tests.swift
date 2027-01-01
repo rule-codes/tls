@@ -10,6 +10,7 @@ import Testing
     typealias Extension = IETF.RFC.`9846`.Extension
 
     static let session = [UInt8](0x20...0x3F).map { Byte($0) }
+    static let secret = [UInt8](0x60...0x7F).map { Byte($0) }
 
     static func handshake() throws -> TLS.Handshake {
         var handshake = TLS.Handshake(
