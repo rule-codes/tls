@@ -1,4 +1,8 @@
-name: Nightly
+name: TLS-Anvil
+
+# The TLS-Anvil conformance check (Tests/Anvil), on each push that changes what it judges, and every night: the
+# package takes its dependencies at their newest main, so a push to one of them changes the client without a push
+# here. A newer run cancels the older one.
 
 on:
   schedule:
@@ -7,7 +11,9 @@ on:
     branches:
       - main
     paths:
-      - .github/workflows/nightly.yml
+      - .github/workflows/anvil.yml
+      - Package.swift
+      - Sources/**
       - Tests/Anvil/**
   workflow_dispatch:
 
@@ -16,12 +22,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: nightly-${{ github.ref }}
+  group: anvil-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   ci:
     if: ${{ !github.event.repository.private }}
-    name: nightly / matrix
+    name: anvil / matrix
     uses: rule-codes/.github/.github/workflows/swift-ci.yml@main
     with:
       extra-name: TLS-Anvil
