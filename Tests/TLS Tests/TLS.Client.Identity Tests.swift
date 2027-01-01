@@ -6,13 +6,14 @@ import IETF_RFC_7468
 import IETF_RFC_9846
 import ISO_8824_1
 import ISO_8825_1
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import TLS
 import Testing
 
 extension TLS.Client.Identity {
-    @Suite(.timeLimit(.minutes(1))) struct Test {
+    @Suite(.hang) struct Test {
         @Suite struct Unit {}
         @Suite struct `Edge Case` {}
     }

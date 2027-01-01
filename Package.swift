@@ -63,6 +63,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/ietf-rfc-4291", branch: "main"),
         .package(url: "https://github.com/rule-codes/ietf-rfc-8259", branch: "main"),
         .package(url: "https://github.com/rule-codes/product", branch: "main", traits: ["Macro"]),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
     ],
     targets: [
         .target(
@@ -165,6 +166,7 @@ let package = Package(
                 .product(name: "Process", package: "process", condition: .when(platforms: [.linux])),
                 .product(name: "File System", package: "file-system", condition: .when(platforms: [.linux])),
                 .product(name: "Environment", package: "environment", condition: .when(platforms: [.linux])),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ],
             exclude: ["Fixtures"]
         ),

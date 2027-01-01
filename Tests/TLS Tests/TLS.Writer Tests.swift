@@ -1,13 +1,14 @@
 import IETF_RFC_1123
 import IETF_RFC_9525
 import IETF_RFC_9846
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
 
 @testable import TLS
 
-@Suite(.timeLimit(.minutes(1))) struct `TLS.Writer Tests` {
+@Suite(.hang) struct `TLS.Writer Tests` {
     typealias Base = `TLS.Connection Tests`
     typealias Failure = TLS.Failure<Stream.Memory.Failure>
 

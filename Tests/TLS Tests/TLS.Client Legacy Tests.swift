@@ -6,6 +6,7 @@ import IETF_RFC_7301
 import IETF_RFC_7627
 import IETF_RFC_9525
 import IETF_RFC_9846
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -13,7 +14,7 @@ import Testing
 @testable import TLS
 
 extension TLS.Client.Test {
-    @Suite(.timeLimit(.minutes(1))) struct `TLS 1.2` {}
+    @Suite(.hang) struct `TLS 1.2` {}
 }
 
 extension TLS.Client.Test.`TLS 1.2` {

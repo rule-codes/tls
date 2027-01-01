@@ -2,13 +2,14 @@ import Byte
 import IETF_RFC_1123
 import IETF_RFC_9525
 import IETF_RFC_9846
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import TLS
 import Testing
 
 extension TLS.Client {
-    @Suite(.timeLimit(.minutes(1))) struct `Retry Tests` {}
+    @Suite(.hang) struct `Retry Tests` {}
 }
 
 extension TLS.Client.`Retry Tests` {

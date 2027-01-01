@@ -4,7 +4,13 @@ import PackageDescription
 
 let package = Package(
     name: "peers",
-    platforms: [.macOS(.v27)],
+    platforms: [
+        .macOS(.v27),
+        .iOS(.v27),
+        .tvOS(.v27),
+        .watchOS(.v27),
+        .visionOS(.v27),
+    ],
     dependencies: [
         .package(path: "../.."),
         .package(url: "https://github.com/rule-codes/byte", branch: "main"),
@@ -20,6 +26,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/iso-8825-1", branch: "main"),
         .package(url: "https://github.com/rule-codes/process", branch: "main", traits: ["IO"]),
         .package(url: "https://github.com/rule-codes/socket", branch: "main", traits: ["Event"]),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
         .package(url: "https://github.com/rule-codes/stream", branch: "main"),
     ],
     targets: [
@@ -41,6 +48,7 @@ let package = Package(
                 .product(name: "Process", package: "process"),
                 .product(name: "Socket", package: "socket"),
                 .product(name: "Socket Event", package: "socket"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
                 .product(name: "Stream", package: "stream"),
             ]
         )
@@ -48,15 +56,16 @@ let package = Package(
     swiftLanguageModes: [.v6]
 )
 
-for target in package.targets {
-    target.swiftSettings = [
-        .strictMemorySafety(),
-        .enableUpcomingFeature("ExistentialAny"),
-        .enableUpcomingFeature("InternalImportsByDefault"),
-        .enableUpcomingFeature("MemberImportVisibility"),
-        .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
-        .enableUpcomingFeature("InferIsolatedConformances"),
-        .enableExperimentalFeature("Lifetimes"),
-        .treatAllWarnings(as: .error),
-    ]
+for target in package.targets where ![.system, .binary, .plugin, .macro].contains(target.type) {
+    target.swiftSettings =
+        (target.swiftSettings ?? []) + [
+            .strictMemorySafety(),
+            .enableUpcomingFeature("ExistentialAny"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+            .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableExperimentalFeature("Lifetimes"),
+            .treatAllWarnings(as: .error),
+        ]
 }

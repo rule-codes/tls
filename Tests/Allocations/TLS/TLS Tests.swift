@@ -6,7 +6,7 @@
     import Testing
 
     extension Allocations {
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Trust.init(anchors:distrusted:pins:policy:revocation:) keeps the array it is given`() throws {
             let anchors = try Replay.trust().anchors
             Self.record("TLS.Trust.init(anchors:distrusted:pins:policy:revocation:)", expected: 0) {
@@ -14,7 +14,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Trust.init(anchors:public:distrusted:pins:policy:revocation:) keeps the arrays it is given`() throws {
             let anchors = try Replay.trust().anchors
             Self.record("TLS.Trust.init(anchors:public:distrusted:pins:policy:revocation:)", expected: 0) {
@@ -22,7 +22,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Trust gives its own anchors where none is public`() throws {
             let trust = try Replay.trust()
             Self.record("TLS.Trust.anchors under which a wildcard over one label counts", expected: 0) {
@@ -30,7 +30,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Trust.init(certificates:) keeps an anchor of each certificate`() throws {
             let certificates = try Replay.chain()
             // CEILING: the array of anchors, and the DER parser for the critical extensions of each certificate and for the limits an anchor keeps from them.
@@ -39,7 +39,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Trust.init(pem:) parses each certificate of a PEM text`() {
             let pem = Array((Fixture.root + "\n" + Fixture.intermediate).utf8)
             // CEILING: the PEM and DER parsers read two certificates into the anchors the trust keeps.
@@ -48,7 +48,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Trust.platform(store:) reads and parses the bundle of a store`() throws {
             let directory = NSTemporaryDirectory() + "tls-allocations-\(UInt64.random(in: 0...UInt64.max))"
             try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
@@ -61,7 +61,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Trust.validate(_:for:at:) builds and checks the path of a chain`() throws {
             let trust = try Replay.trust()
             let chain = try Replay.chain()
@@ -73,7 +73,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Client.Identity.init(chain:key:) parses a PEM chain and key`() {
             let chain = Array(Fixture.clientCertificate.utf8)
             let key = Array(Fixture.clientKey.utf8)
@@ -83,7 +83,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Client.Identity.init(certificates:key:) checks the key against the leaf`() throws {
             let identity = try TLS.Client.Identity(chain: Array(Fixture.clientCertificate.utf8), key: Array(Fixture.clientKey.utf8))
             let certificates = identity.certificates
@@ -94,14 +94,14 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Client.init(verification:protocols:identity:random:time:) keeps its generator inline`() {
             Self.record("TLS.Client.init(verification:protocols:identity:random:time:)", expected: 0) {
                 Benchmark.consume(TLS.Client(verification: .unverified, random: Replay.Counter(), time: { nil }))
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Client.connect(_:to:) runs a TLS 1.3 handshake`() async throws {
             let client = try Replay.client()
             let reference = try Replay.reference()
@@ -111,7 +111,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Reader.read(into:) opens the server's reply`() async throws {
             let pool = try await Replay.Pool()
             let buffer = UnsafeMutableBufferPointer<Byte>.allocate(capacity: 64)
@@ -125,7 +125,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Reader.close() closes the stream below`() async throws {
             let pool = try await Replay.Pool()
             // CEILING: the reader takes its stream below back from the record decoder to close it.
@@ -135,7 +135,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Writer.write(_:) seals one record`() async throws {
             let pool = try await Replay.Pool()
             let bytes = Array("hello\n".utf8).map { Byte($0) }
@@ -146,7 +146,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Writer.finish(_:_:) seals the last record and close_notify`() async throws {
             let pool = try await Replay.Pool()
             let bytes = Array("hello\n".utf8).map { Byte($0) }
@@ -157,7 +157,7 @@
             }
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test
         func `TLS.Writer.close() closes the stream below`() async throws {
             let pool = try await Replay.Pool()
             // CEILING: the writer reads the fault its link holds before it closes the stream below.

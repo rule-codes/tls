@@ -5,6 +5,7 @@ import IETF_RFC_5280
 import IETF_RFC_7468
 import IETF_RFC_9525
 import ISO_8824_1
+import Standard_Library_Extensions_Test_Support
 import TLS
 import Testing
 
@@ -291,7 +292,7 @@ extension TLS.Trust.Test.`Edge Case` {
     import File_System
 
     extension TLS.Trust.Test.Unit {
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `The system store adds the roots of an administrator and drops the distrusted ones`() throws {
             let directory = "/tmp/tls-trust-\(UInt64.random(in: 0...UInt64.max))"
             for sub in ["added", "blocked"] { try FileManager.default.createDirectory(atPath: "\(directory)/\(sub)", withIntermediateDirectories: true) }
@@ -319,7 +320,7 @@ extension TLS.Trust.Test.`Edge Case` {
     import File_System
 
     extension TLS.Trust.Test.Unit {
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `A store without a bundle takes its added anchors less the blocked ones`() throws {
             let root = URL.temporaryDirectory.appendingPathComponent("tls-store-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: root) }
@@ -480,7 +481,7 @@ extension TLS.Trust.Test.`Edge Case` {
             return try #require(try TLS.Trust.platform(store: store))
         }
 
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `A chain through an intermediate or to a leaf that the system store blocks is refused`() throws {
             for blocked in [TLS.Fixture.intermediate, TLS.Fixture.leaf] {
                 let trust = try Self.store(blocking: blocked, bundle: TLS.Fixture.root)
@@ -629,7 +630,7 @@ extension TLS.Trust.Test.`Edge Case` {
 
 #if os(Linux)
     extension TLS.Trust.Test.Unit {
-        @Test(.timeLimit(.minutes(1)))
+        @Test(.hang)
         func `A root of the bundle is public unless a folder of added roots holds it too`() throws {
             let directory = "/tmp/tls-public-\(UInt64.random(in: 0...UInt64.max))"
             try FileManager.default.createDirectory(atPath: "\(directory)/added", withIntermediateDirectories: true)

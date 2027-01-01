@@ -4,7 +4,6 @@ import IETF_RFC_768
 import IETF_RFC_791
 import IETF_RFC_9525
 import IO
-import Process
 import Socket
 import Socket_Event
 import Stream
@@ -77,24 +76,6 @@ extension Peer {
         await stream.writer.close()
         await stream.reader.close()
         return Swift.String(decoding: reply, as: UTF8.self)
-    }
-
-    func exchange(_ client: TLS.Client, chain: Chain, version: Version) async throws -> Swift.String {
-        let port = try await Self.port()
-        let configuration = Process.Spawn.Configuration(
-            executable: try program(),
-            arguments: arguments(chain, version, port: port),
-            stdout: .pipe
-        )
-        return try await Process.Spawn.running(configuration) { server throws in
-            var attempts = 0
-            while !(try Self.listens(on: port)) {
-                attempts += 1
-                guard attempts < 600 else { throw Failed(description: "the server does not listen") }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            return try await connect(client, to: port)
-        }.value
     }
 
     static func listens(on port: IETF.RFC.`768`.Port) throws -> Bool {

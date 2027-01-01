@@ -6,10 +6,11 @@
     import IETF_RFC_791
     import IETF_RFC_9525
     import TLS
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     extension TLS.Fixture.Session {
-        @Suite(.timeLimit(.minutes(2))) struct Recorder {
+        @Suite(.hang) struct Recorder {
             struct Entry: Sendable {
                 let name: Swift.String
                 let server: TLS.Fixture.Server

@@ -4,6 +4,7 @@ import IETF_RFC_7468
 import IETF_RFC_9525
 import IETF_RFC_9846
 import NIST_FIPS_186
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -11,7 +12,7 @@ import Testing
 @testable import TLS
 
 extension TLS.Client {
-    @Suite(.timeLimit(.minutes(1))) struct `Local Tests` {}
+    @Suite(.hang) struct `Local Tests` {}
 }
 
 extension TLS.Client.`Local Tests` {

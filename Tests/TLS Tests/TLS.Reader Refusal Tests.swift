@@ -1,6 +1,7 @@
 import IETF_RFC_5246
 import IETF_RFC_9846
 import NIST_SP_800_38D
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -8,7 +9,7 @@ import Testing
 @testable import TLS
 
 extension `TLS.Connection Tests` {
-    @Suite(.timeLimit(.minutes(1))) struct Refusals {}
+    @Suite(.hang) struct Refusals {}
 }
 
 extension `TLS.Connection Tests`.Refusals {

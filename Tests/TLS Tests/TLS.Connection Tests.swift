@@ -1,12 +1,13 @@
 import IETF_RFC_9846
 import NIST_SP_800_38D
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
 
 @testable import TLS
 
-@Suite(.timeLimit(.minutes(1))) struct `TLS.Connection Tests` {
+@Suite(.hang) struct `TLS.Connection Tests` {
     typealias Failure = TLS.Failure<Stream.Memory.Failure>
     typealias Reader = TLS.Reader<Stream.Memory.Reader>
     typealias Writer = TLS.Writer<Stream.Memory.Writer>

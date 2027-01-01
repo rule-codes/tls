@@ -6,6 +6,7 @@ import IETF_RFC_791
 import IETF_RFC_9525
 import IETF_RFC_9846
 import Random
+import Standard_Library_Extensions_Test_Support
 import Testing
 import Time
 
@@ -98,7 +99,7 @@ extension `TLS.Trust Reading Tests` {
     import File_System
 
     extension `TLS.Trust Reading Tests` {
-        @Test(.timeLimit(.minutes(1))) func `a store takes its first bundle that can be read, and has no trust without any anchor`() throws {
+        @Test(.hang) func `a store takes its first bundle that can be read, and has no trust without any anchor`() throws {
             let directory = URL.temporaryDirectory.appendingPathComponent("tls-reading-\(UUID().uuidString)")
             defer { try? FileManager.default.removeItem(at: directory) }
             let nested = directory.appendingPathComponent("added/nested")

@@ -3,10 +3,11 @@
     import IETF_RFC_9846
     import Byte
     import TLS
+    import Standard_Library_Extensions_Test_Support
     import Testing
 
     extension TLS.Client.Test {
-        @Suite(.timeLimit(.minutes(1))) struct Server {}
+        @Suite(.hang) struct Server {}
     }
 
     extension TLS.Client.Test.Server {
