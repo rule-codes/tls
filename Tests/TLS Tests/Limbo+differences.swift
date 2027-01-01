@@ -1,95 +1,67 @@
 import TLS
 
 extension Limbo {
-    static let differences: [Reason: [Answer: [String]]] = [
-        .issuance: [
-            .accepted: [
-                "rfc5280::aki::critical-aki",
-                "rfc5280::aki::cross-signed-root-missing-aki",
-                "rfc5280::aki::intermediate-missing-aki",
-                "rfc5280::aki::leaf-missing-aki",
-                "rfc5280::crl::crlnumber-critical",
-                "rfc5280::crl::crlnumber-missing",
-                "rfc5280::ee-critical-aia-invalid",
-                "rfc5280::leaf-ku-keycertsign",
-                "rfc5280::nc::not-allowed-in-ee-critical",
-                "rfc5280::nc::not-allowed-in-ee-noncritical",
-                "rfc5280::nc::permitted-dns-match-noncritical",
-                "rfc5280::pc::ica-noncritical-pc",
-                "rfc5280::root-non-critical-basic-constraints",
-                "rfc5280::san::noncritical-with-empty-subject",
-                "rfc5280::serial::too-long",
-                "rfc5280::serial::zero",
-                "rfc5280::ski::critical-ski",
-                "rfc5280::ski::intermediate-missing-ski",
-                "rfc5280::ski::root-missing-ski",
-            ]
+    static let differences: [Answer: Set<String>] = [
+        .accepted: [
+            "pathlen::max-chain-depth-0-exhausted",
+            "pathlen::max-chain-depth-1-exhausted",
+            "rfc5280::aki::critical-aki",
+            "rfc5280::aki::cross-signed-root-missing-aki",
+            "rfc5280::aki::intermediate-missing-aki",
+            "rfc5280::aki::leaf-missing-aki",
+            "rfc5280::crl::crlnumber-critical",
+            "rfc5280::crl::crlnumber-missing",
+            "rfc5280::crl::this-update-in-future",
+            "rfc5280::ee-critical-aia-invalid",
+            "rfc5280::leaf-ku-keycertsign",
+            "rfc5280::nc::not-allowed-in-ee-critical",
+            "rfc5280::nc::not-allowed-in-ee-noncritical",
+            "rfc5280::nc::permitted-dns-match-noncritical",
+            "rfc5280::pc::ica-noncritical-pc",
+            "rfc5280::root-non-critical-basic-constraints",
+            "rfc5280::san::noncritical-with-empty-subject",
+            "rfc5280::serial::too-long",
+            "rfc5280::serial::zero",
+            "rfc5280::ski::critical-ski",
+            "rfc5280::ski::intermediate-missing-ski",
+            "rfc5280::ski::root-missing-ski",
+            "webpki::aki::root-with-aki-all-fields",
+            "webpki::aki::root-with-aki-authoritycertissuer",
+            "webpki::aki::root-with-aki-authoritycertserialnumber",
+            "webpki::aki::root-with-aki-missing-keyidentifier",
+            "webpki::aki::root-with-aki-ski-mismatch",
+            "webpki::cn::case-mismatch",
+            "webpki::cn::ipv4-hex-mismatch",
+            "webpki::cn::ipv4-leading-zeros-mismatch",
+            "webpki::cn::ipv6-non-rfc5952-mismatch",
+            "webpki::cn::ipv6-uncompressed-mismatch",
+            "webpki::cn::ipv6-uppercase-mismatch",
+            "webpki::cn::not-in-san",
+            "webpki::cn::punycode-not-in-san",
+            "webpki::cn::utf8-vs-punycode-mismatch",
+            "webpki::crl::crl-duplicate-revoked-serial",
+            "webpki::ee-basicconstraints-ca",
+            "webpki::eku::ee-anyeku",
+            "webpki::eku::ee-critical-eku",
+            "webpki::eku::ee-without-eku",
+            "webpki::eku::root-has-eku",
+            "webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf",
+            "webpki::forbidden-rsa-not-divisible-by-8-in-root",
+            "webpki::malformed-aia",
+            "webpki::san::public-suffix-multi-label-wildcard-san",
+            "webpki::san::san-critical-with-nonempty-subject",
         ],
-        .baseline: [
-            .accepted: [
-                "webpki::aki::root-with-aki-all-fields",
-                "webpki::aki::root-with-aki-authoritycertissuer",
-                "webpki::aki::root-with-aki-authoritycertserialnumber",
-                "webpki::aki::root-with-aki-missing-keyidentifier",
-                "webpki::aki::root-with-aki-ski-mismatch",
-                "webpki::crl::crl-duplicate-revoked-serial",
-                "webpki::ee-basicconstraints-ca",
-                "webpki::eku::ee-anyeku",
-                "webpki::eku::ee-critical-eku",
-                "webpki::eku::ee-without-eku",
-                "webpki::eku::root-has-eku",
-                "webpki::forbidden-rsa-key-not-divisible-by-8-in-leaf",
-                "webpki::forbidden-rsa-not-divisible-by-8-in-root",
-                "webpki::malformed-aia",
-                "webpki::san::san-critical-with-nonempty-subject",
-            ]
+        .refused(.unsupported): [
+            "rfc9881::ml-dsa-44",
+            "rfc9881::ml-dsa-65",
+            "rfc9881::ml-dsa-87",
         ],
-        .commonName: [
-            .accepted: [
-                "webpki::cn::case-mismatch",
-                "webpki::cn::ipv4-hex-mismatch",
-                "webpki::cn::ipv4-leading-zeros-mismatch",
-                "webpki::cn::ipv6-non-rfc5952-mismatch",
-                "webpki::cn::ipv6-uncompressed-mismatch",
-                "webpki::cn::ipv6-uppercase-mismatch",
-                "webpki::cn::not-in-san",
-                "webpki::cn::punycode-not-in-san",
-                "webpki::cn::utf8-vs-punycode-mismatch",
-            ]
+        .refused(.purpose): [
+            "pathlen::validation-ignores-pathlen-in-leaf",
+            "rfc5280::ca-as-leaf",
         ],
-        .publicSuffix: [
-            .accepted: [
-                "webpki::san::public-suffix-multi-label-wildcard-san"
-            ]
-        ],
-        .depth: [
-            .accepted: [
-                "pathlen::max-chain-depth-0-exhausted",
-                "pathlen::max-chain-depth-1-exhausted",
-            ]
-        ],
-        .postQuantum: [
-            .refused(.unsupported): [
-                "rfc9881::ml-dsa-44",
-                "rfc9881::ml-dsa-65",
-                "rfc9881::ml-dsa-87",
-            ]
-        ],
-        .usage: [
-            .refused(.purpose): [
-                "pathlen::validation-ignores-pathlen-in-leaf",
-                "rfc5280::ca-as-leaf",
-            ]
-        ],
-        .laterList: [
-            .accepted: [
-                "rfc5280::crl::this-update-in-future"
-            ]
-        ],
-        .peerless: [
-            .unasked: [
-                "rfc5280::nc::permitted-dn-match"
-            ]
+        .unasked: [
+            "rfc5280::nc::permitted-dn-match"
         ],
     ]
 }
