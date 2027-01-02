@@ -1,0 +1,40 @@
+# The marked functions run under valgrind's memory check (`rule codes secrets --run`): no branch and no memory
+# address may depend on a secret (rule-codes/Issues#208, check S3). The secrets are those the package and the packages
+# it takes mark with CPU.Secret, as far as this package's tests reach them. On each push that changes what runs, and
+# every night: the package takes its dependencies at their newest main. A newer run cancels the older one.
+
+name: Valgrind
+
+on:
+  schedule:
+    - cron: "47 2 * * *"
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/valgrind.yml
+      - Package.swift
+      - Sources/**
+      - Tests/TLS Tests/**
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: valgrind-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    if: ${{ !github.event.repository.private }}
+    name: valgrind / matrix
+    uses: rule-codes/.github/.github/workflows/swift-ci.yml@main
+    with:
+      extra-name: Valgrind secrets
+      extra-command: >-
+        apt-get update && apt-get install --yes valgrind &&
+        swift build --build-tests -c release -Xswiftc -enable-testing -Xcc -DSWIFT_CPU_SECRET_VALGRIND
+        --scratch-path .build/valgrind &&
+        rule codes secrets --run --unread --build .build/valgrind
