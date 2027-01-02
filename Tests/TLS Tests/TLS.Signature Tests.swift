@@ -1,7 +1,9 @@
 import Foundation
 import IETF_RFC_5280
+import IETF_RFC_8017
 import IETF_RFC_9846
 import ISO_8824_1
+import ISO_8825_1
 import Testing
 
 @testable import TLS
@@ -83,6 +85,20 @@ extension `TLS.Signature Tests` {
         #expect(!TLS.Signature.supports(unread))
         #expect(throws: TLS.Signature.Failure.unsupported) {
             try TLS.Signature.check([], of: [], algorithm: Self.identifier(Self.sha224), key: key)
+        }
+    }
+
+    @Test func `an RSA algorithm with SHA-1, SHA-224 or a truncated SHA-512 is unsupported`() throws {
+        let key = try Self.info(TLS.Fixture.rsaLeaf)
+        let null = try ISO.`8825`.`1`.Any(erasing: ISO.`8824`.`1`.Null())
+        let empty = try ISO.`8825`.`1`.Any(derEncoded: ISO.`8825`.`1`.DER.parse([0x30, 0x00]))
+        for algorithm in [
+            IETF.RFC.`5280`.AlgorithmIdentifier(algorithm: IETF.RFC.`8017`.Identifier.sha224WithRSAEncryption, parameters: null),
+            .init(algorithm: IETF.RFC.`8017`.Identifier.sha512_224WithRSAEncryption, parameters: null),
+            .init(algorithm: IETF.RFC.`8017`.Identifier.sha512_256WithRSAEncryption, parameters: null),
+            .init(algorithm: IETF.RFC.`8017`.Identifier.rsassaPSS, parameters: empty),
+        ] {
+            #expect(throws: TLS.Signature.Failure.unsupported) { try TLS.Signature.check([], of: [], algorithm: algorithm, key: key) }
         }
     }
 

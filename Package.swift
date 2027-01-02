@@ -156,6 +156,7 @@ let package = Package(
                 .product(name: "IETF RFC 791", package: "ietf-rfc-791"),
                 .product(name: "IETF RFC 8259", package: "ietf-rfc-8259"),
                 .product(name: "IETF RFC 9525", package: "ietf-rfc-9525"),
+                .product(name: "IETF RFC 8017", package: "ietf-rfc-8017"),
                 .product(name: "ISO 8824-1", package: "iso-8824-1"),
                 .product(name: "ISO 8825-1", package: "iso-8825-1"),
                 .product(name: "NIST FIPS 186", package: "nist-fips-186"),

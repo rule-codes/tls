@@ -127,8 +127,14 @@ extension TLS.Signature {
                 throw .malformed
             }
             switch algorithm {
-            case .pkcs1(let scheme): return scheme.verify(signature, for: message, key: rsa)
-            case .pss(let scheme): return scheme.verify(signature, for: message, key: rsa)
+            case .pkcs1(let scheme):
+                guard accepts(scheme.hash) else { throw .unsupported }
+                return scheme.verify(signature, for: message, key: rsa)
+
+            case .pss(let scheme):
+                guard accepts(scheme.hash) else { throw .unsupported }
+                return scheme.verify(signature, for: message, key: rsa)
+
             case .encryption: return false
             }
 
@@ -141,6 +147,10 @@ extension TLS.Signature {
             }
             return try Self.ecdsa(signature, of: message, hash: algorithm, key: key)
         }
+    }
+
+    static func accepts(_ hash: IETF.RFC.`8017`.Hash) -> Bool {
+        [IETF.RFC.`8017`.Hash.sha256, .sha384, .sha512].contains { $0.prefix == hash.prefix }
     }
 
     static func rsa(_ key: IETF.RFC.`5280`.SubjectPublicKeyInfo) throws(Failure) -> IETF.RFC.`8017`.Key {
@@ -187,7 +197,7 @@ extension TLS.Signature {
     }
 
     static func digest(_ message: [UInt8], hash algorithm: IETF.RFC.`5758`.Signature) -> [UInt8]? {
-        let bytes = message.map(Byte.init(_:))
+        let bytes = [Byte](bitPatterns: message)
         switch algorithm {
         case .ecdsaWithSHA256: return NIST.FIPS.`180`.SHA256.digest(bytes).bytes.map(\.underlying)
         case .ecdsaWithSHA384: return NIST.FIPS.`180`.SHA384.digest(bytes).bytes.map(\.underlying)
