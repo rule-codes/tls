@@ -94,6 +94,7 @@ extension TLS.Client.Identity {
             if message.label == .privateKey {
                 let info = try Self.decode(IETF.RFC.`5958`.OneAsymmetricKey.self, message.contents)
                 curve = try Self.curve(of: info.privateKeyAlgorithm)
+                CPU.Secret.release(info.privateKey.span.bytes)
                 key = try Self.decode(IETF.RFC.`5915`.ECPrivateKey.self, info.privateKey)
             } else if message.label.description == ecPrivateKey {
                 key = try Self.decode(IETF.RFC.`5915`.ECPrivateKey.self, message.contents)
