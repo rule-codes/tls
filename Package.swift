@@ -131,9 +131,15 @@ let package = Package(
                 .product(name: "ISO 8825-1", package: "iso-8825-1"),
             ]
         ),
+        // Records each wipe of a secret, for `TLS.Wipe Tests`: the linker puts it in front of the wipe of `cpu`.
+        .target(
+            name: "TLS Wipe Shims",
+            path: "Sources/TLS Wipe Shims"
+        ),
         .testTarget(
             name: "TLS Tests",
             dependencies: [
+                .target(name: "TLS Wipe Shims", condition: .when(platforms: [.linux])),
                 .product(name: "Thread Event Stream", package: "thread", condition: .when(platforms: [.linux])),
                 .target(name: "TLS"),
                 .product(name: "Stream", package: "stream"),
@@ -167,7 +173,10 @@ let package = Package(
                 .product(name: "File System", package: "file-system", condition: .when(platforms: [.linux])),
                 .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ],
-            exclude: ["Fixtures"]
+            exclude: ["Fixtures"],
+            linkerSettings: [
+                .unsafeFlags(["-Xlinker", "--wrap=swift_cpu_secret_wipe_v1"], .when(platforms: [.linux]))
+            ]
         ),
     ],
     swiftLanguageModes: [.v6]
