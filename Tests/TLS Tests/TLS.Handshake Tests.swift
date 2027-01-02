@@ -85,7 +85,7 @@ import Testing
         }
     }
 
-    @Test func `once TLS 1.3 is named, a fixed field of another value cannot be decoded`() throws {
+    @Test func `once TLS 1.3 is named, a compression method of another value cannot be decoded`() throws {
         var handshake = try Self.handshake()
         let compressed = try IETF.RFC.`9846`.Handshake.ServerHello(
             legacyVersion: .tls1_2,
@@ -96,9 +96,14 @@ import Testing
             extensions: [Self.modern()]
         )
         #expect(throws: TLS.Error.aborted(.decodeError)) { try handshake.serverHello(compressed.message) }
-        handshake.retried = true
+    }
+
+    @Test(arguments: [false, true])
+    func `a legacy version other than TLS 1.2 is refused as such, after a retry too`(retried: Swift.Bool) throws {
+        var handshake = try Self.handshake()
+        handshake.retried = retried
         let version = IETF.RFC.`9846`.ProtocolVersion(rawValue: 0x1234)
-        #expect(throws: TLS.Error.aborted(.decodeError)) {
+        #expect(throws: TLS.Error.aborted(.protocolVersion)) {
             try handshake.serverHello(Self.hello(version: version, echo: Self.session, [Self.modern()]).message)
         }
     }

@@ -13,9 +13,18 @@ index 7416a42..ab4bf33 100644
                  .getSupportedCompressionMethods()
                  .addAll(report.getClientAdvertisedCompressions());
 diff --git a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
-index ba48c43..51dc9de 100644
+index ba48c43..91fa307 100644
 --- a/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
 +++ b/TLS-Test-Framework/src/main/java/de/rub/nds/tlstest/framework/config/TlsAnvilConfig.java
+@@ -109,7 +109,7 @@ public class TlsAnvilConfig extends TLSDelegateConfig {
+ 
+     // we might want to turn these into CLI parameters in the future
+     private boolean expectTls13Alerts = false;
+-    private boolean enforceSenderRestrictions = false;
++    private boolean enforceSenderRestrictions = true;
+ 
+     public TlsAnvilConfig() {
+         super(new GeneralDelegate());
 @@ -355,6 +355,47 @@ public class TlsAnvilConfig extends TLSDelegateConfig {
          }
      }

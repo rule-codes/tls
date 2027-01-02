@@ -1,5 +1,6 @@
 import Byte
 import Console
+import IETF_RFC_1123
 import IETF_RFC_768
 import IETF_RFC_791
 import IETF_RFC_9525
@@ -25,10 +26,16 @@ struct Client {
         } catch {
             return Console.Output.error("[socket] \(error)\n")
         }
+        let reference: IETF.RFC.`9525`.Reference
+        do {
+            reference = .dns(try IETF.RFC.`1123`.Domain("localhost"))
+        } catch {
+            return Console.Output.error("[name] \(error)\n")
+        }
         do throws(TLS.Failure<Socket.Failure>) {
             let connection = try await TLS.Client(verification: .unverified).connect(
                 Stream.Duplex(reader: socket.reader, writer: socket.writer),
-                to: .ipv4(.loopback)
+                to: reference
             )
             try await talk(connection.stream)
         } catch {
