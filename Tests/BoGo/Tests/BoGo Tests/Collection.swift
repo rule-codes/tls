@@ -9,7 +9,7 @@ enum Collection {
     static let commit = "9ad24e37bd811266de61a78e96e79b115c74ce1a"
     static let licence = "Apache-2.0; the check fetches the collection and copies nothing of it"
     static let go = "go1.27.4"
-    static let reviewed = "27 December 2026, both lists of differences, by a Claude Code session that did not write them"
+    static let reviewed = "27 December 2026, both lists of differences, by a Claude Code session that did not write them; not yet HelloRetryRequestVersionMismatch-TLS13, added on 2 January 2027"
 }
 
 extension Collection {

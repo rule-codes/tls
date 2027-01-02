@@ -2,13 +2,13 @@
   "RFC 9846 section 4.7.3 has the client send its KeyUpdate before its next data; this test sends no data and waits for the KeyUpdate alone.": [
     "8446-J6tVdjJCzF both.tls13.rfc8446.KeyUpdate.respondsWithValidKeyUpdate"
   ],
-  "RFC 9846 section 4.2.3 has the client refuse a ServerHello whose legacy_version is not 0x0303; this test asks the client to ignore it, as section 4.3.1 also reads.": [
+  "The client refuses a legacy_version other than 0x0303 with protocol_version, as RFC 9846 section 4.2.3 requires and this test allows; TLS-Anvil waits for the whole handshake, so it counts that alert as an unexpected message.": [
     "8446-oysw9PbeiT client.tls13.rfc8446.SupportedVersions.invalidLegacyVersion"
   ],
-  "TLS-Anvil often sends the record it means to damage unaltered, and the client rightly accepts it; where the record is damaged, the client answers bad_record_mac.": [
+  "TLS-Anvil places some changes past the end of the record, which then goes out unaltered, and the client rightly accepts it; it answers every change within the record with bad_record_mac.": [
     "8446-GNEMTQXXpq both.tls13.rfc8446.RecordProtocol.invalidCiphertext"
   ],
-  "The client answers a certificate request with a context with illegal_parameter under the handshake keys, and TLS-Anvil reads that record as application data; TLS.Handshake Tests checks the refusal.": [
+  "The client answers a certificate request with a context with illegal_parameter; TLS-Anvil waits for the whole handshake, so it counts that alert as an unexpected message, or cannot read it and sees application data. TLS.Handshake Tests checks the refusal.": [
     "8446-45303effa7 client.tls13.rfc8446.ClientAuthentication.serverSendsCertificateRequestWithNonZeroPostHandshakeAuthInHandshake"
   ]
 }

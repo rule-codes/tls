@@ -9,6 +9,7 @@ enum Collection {
     static let version = "1.7.1"
     static let commit = "bf8bd1bb563423ef00eb9b08fd262eb33f871750"
     static let licence = "Apache-2.0; the check fetches the collection, patches it and copies nothing else of it"
+    static let reviewed = "2 January 2027, the reasons of both lists, by two Claude Code sessions that did not write the lists"
     static let strength = 2
     static let port = 8443
 }

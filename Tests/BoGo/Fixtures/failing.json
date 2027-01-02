@@ -191,6 +191,7 @@
     "EncryptedExtensionsWithKeyShare-TLS13",
     "GarbageCertificate-Client-TLS12",
     "GarbageCertificate-Client-TLS13",
+    "HelloRetryRequestVersionMismatch-TLS13",
     "KeyUpdate-InvalidRequestMode",
     "RejectPSSKeyType-Client-TLS12",
     "RejectPSSKeyType-Client-TLS13",

@@ -4,9 +4,6 @@
     "6347-rMf9lpA6G3 both.dtls12.rfc6347.AntiReplay.invalidMAC",
     "6347-tT9LA2Ba7T client.dtls.rfc6347.DoS.responseToHelloVerifyRequest"
   ],
-  "TLS-Anvil connects to an address, so the client sends no server name.": [
-    "6066-E12eJCyta7 client.tls12.rfc6066.ServerNameIndication.moreThanOneNameOfTheSameType"
-  ],
   "TLS-Anvil has switched this test off.": [
     "5246-ZTQ27ZY8s8 server.tls12.rfc5246.CertificateVerify.invalidCertificateVerify",
     "8446-3tUPL8K9nh server.tls13.rfc8446.EarlyData.selectedFirstIdentity",
@@ -16,10 +13,6 @@
     "8446-ed8c230621 server.tls13.rfc8446.ClientAuthentication.certificateRequestContainsSignAlgoExtension",
     "8446-v48HMDRHVT client.tls13.rfc8446.PreSharedKey.isLastExtension",
     "8446-wiNRa3novJ server.tls13.rfc8446.EarlyData.tlsVersionDisparity"
-  ],
-  "TLS-Anvil's scan finds no TLS 1.3 group of the client, so it cannot make the cases of a test that needs one.": [
-    "7919-ZZzQLMYM3L client.tls12.rfc7919.FfDheShare.supportsOfferedFfdheGroup",
-    "8446-QxfMDM9cBK client.tls13.rfc8446.KeyShare.ffdheShareOutOfBounds"
   ],
   "The client does not offer the maximum fragment length extension.": [
     "6066-WpGEGtHscM client.tls12.rfc6066.MaximumFragmentLength.invalidMaximumFragmentLength",
@@ -45,7 +38,9 @@
     "XCO-s74Cw9S5dF both.configuration_options.EnableCompressionDerivationVerify.compressionEnabledByOption"
   ],
   "The client offers no finite field group.": [
-    "7919-D3SJNRC99x client.tls12.rfc7919.FfDheShare.listsCurvesAndFfdheCorrectly"
+    "7919-D3SJNRC99x client.tls12.rfc7919.FfDheShare.listsCurvesAndFfdheCorrectly",
+    "7919-ZZzQLMYM3L client.tls12.rfc7919.FfDheShare.supportsOfferedFfdheGroup",
+    "8446-QxfMDM9cBK client.tls13.rfc8446.KeyShare.ffdheShareOutOfBounds"
   ],
   "The client offers no session resumption or pre-shared key.": [
     "8446-t4AtKzmU9J client.tls13.rfc8446.PreSharedKeyExchangeModes.sendPSKModeExtension",
@@ -53,13 +48,6 @@
   ],
   "The client offers one TLS 1.3 cipher suite.": [
     "8446-f3pZavKkyP client.tls13.rfc8446.HelloRetryRequest.cipherSuiteDisparity"
-  ],
-  "The test asks a receiver to hold a sender to a rule, which TLS-Anvil runs only when told to.": [
-    "5246-bXbN8uEo2c both.tls12.rfc5246.Fragmentation.sendZeroLengthRecord_CCS",
-    "5246-uMW2Qzjt88 client.tls12.rfc5246.Fragmentation.sendZeroLengthRecord_SH",
-    "6176-GVZT3xHaGE client.tls12.rfc6176.ProhibitingSSLv2.sendServerHelloVersionLower0300",
-    "8446-BbKKCCtSdd client.tls13.rfc8446.RecordLayer.interleaveRecords",
-    "8446-i8hwrTotPM client.tls13.rfc8446.RecordLayer.zeroLengthRecord_ServerHello"
   ],
   "The test is for a client without elliptic curve suites.": [
     "8422-jJBYYpiKBH client.tls12.rfc8422.TLSExtensionForECC.offersExtensionsWithoutCipher"
