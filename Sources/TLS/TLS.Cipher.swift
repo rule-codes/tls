@@ -14,12 +14,12 @@ extension TLS {
         init(secret: [Byte]) throws(TLS.Error) {
             unsafe CPU.Secret.mark(secret.span.bytes)
             var key = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
-                try IETF.RFC.`9846`.KeySchedule.writeKey(TLS.Suite.witness, secret: secret, keyLength: TLS.Suite.keyLength)
+                try IETF.RFC.`9846`.KeySchedule.writeKey(TLS.Suite.hash, secret: secret, keyLength: TLS.Suite.keyLength)
             }
             defer { CPU.Secret.wipe(&key) }
             unsafe CPU.Secret.mark(key.span.bytes)
             let iv = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
-                try IETF.RFC.`9846`.KeySchedule.writeIV(TLS.Suite.witness, secret: secret, ivLength: TLS.Suite.ivLength)
+                try IETF.RFC.`9846`.KeySchedule.writeIV(TLS.Suite.hash, secret: secret, ivLength: TLS.Suite.ivLength)
             }
             unsafe CPU.Secret.mark(iv.span.bytes)
             gcm = try Self.gcm(key)
@@ -57,7 +57,7 @@ extension TLS.Cipher {
         defer { CPU.Secret.wipe(&current) }
         unsafe CPU.Secret.mark(current.span.bytes)
         var next = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
-            try IETF.RFC.`9846`.KeySchedule.nextApplicationTrafficSecret(TLS.Suite.witness, secret: current)
+            try IETF.RFC.`9846`.KeySchedule.nextApplicationTrafficSecret(TLS.Suite.hash, secret: current)
         }
         defer { CPU.Secret.wipe(&next) }
         unsafe CPU.Secret.mark(next.span.bytes)
@@ -113,7 +113,7 @@ extension TLS.Cipher {
             guard fragment.count >= Self.tagLength else { throw .aborted(.decodeError) }
             let plaintext: [UInt8]
             do {
-                let header = try IETF.RFC.`9846`.Record.Protection.additionalData(length: Cardinal(UInt(fragment.count)))
+                let header = try IETF.RFC.`9846`.Record.Protection.additionalData(length: Cardinal(counting: fragment))
                 let nonce = try IETF.RFC.`9846`.Record.Protection.nonce(writeIV: iv, sequenceNumber: sequence)
                 plaintext = try decrypt(TLS.Suite.octets(fragment), nonce: TLS.Suite.octets(nonce), header: TLS.Suite.octets(header))
             } catch {

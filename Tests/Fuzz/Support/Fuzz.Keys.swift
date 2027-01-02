@@ -19,8 +19,8 @@ extension Fuzz {
 extension Fuzz.Keys {
     init(secret: [Byte]) {
         do {
-            let key = try IETF.RFC.`9846`.KeySchedule.writeKey(Fuzz.Crypto.witness, secret: secret, keyLength: 16)
-            let iv = try IETF.RFC.`9846`.KeySchedule.writeIV(Fuzz.Crypto.witness, secret: secret, ivLength: 12)
+            let key = try IETF.RFC.`9846`.KeySchedule.writeKey(Fuzz.Crypto.hash, secret: secret, keyLength: 16)
+            let iv = try IETF.RFC.`9846`.KeySchedule.writeIV(Fuzz.Crypto.hash, secret: secret, ivLength: 12)
             self.init(gcm: Fuzz.Crypto.gcm(key), form: .modern(secret: secret, iv: iv))
         } catch {
             preconditionFailure("the key schedule refuses a traffic secret")
@@ -30,7 +30,7 @@ extension Fuzz.Keys {
     func next() -> Self {
         guard case .modern(let secret, _) = form else { return self }
         do {
-            return Self(secret: try IETF.RFC.`9846`.KeySchedule.nextApplicationTrafficSecret(Fuzz.Crypto.witness, secret: secret))
+            return Self(secret: try IETF.RFC.`9846`.KeySchedule.nextApplicationTrafficSecret(Fuzz.Crypto.hash, secret: secret))
         } catch {
             preconditionFailure("the key schedule refuses a key update")
         }

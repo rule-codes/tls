@@ -56,7 +56,6 @@ extension TLS.Client.`Local Tests`.Server {
     }
 
     func serve(on stream: inout Stream.Memory.Duplex) async throws -> [UInt8] {
-        let witness = TLS.Suite.witness
         var records = TLS.Client.`Local Tests`.Records()
         var transcript = IETF.RFC.`9846`.KeySchedule.Transcript()
         var first = try await records.next(on: &stream)
@@ -70,7 +69,7 @@ extension TLS.Client.`Local Tests`.Server {
                 cipherSuite: .aes128GcmSha256,
                 extensions: [`TLS.Handshake Tests`.modern(), Extension.Cookie(cookie: `TLS.Handshake Tests`.cookie).extensionData]
             ).message
-            let hash = transcript.hash(using: witness)
+            let hash = transcript.hash(using: TLS.Suite.hash)
             transcript = IETF.RFC.`9846`.KeySchedule.Transcript()
             transcript.append(try IETF.RFC.`9846`.Handshake.Message(type: .messageHash, body: hash))
             transcript.append(request)
@@ -99,29 +98,29 @@ extension TLS.Client.`Local Tests`.Server {
             return records.types
         }
 
-        let early = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(witness))
-        let secret = IETF.RFC.`9846`.KeySchedule.handshakeSecret(witness, previousDerived: early, sharedSecret: try shares.secret(with: share))
-        let hash = transcript.hash(using: witness)
-        let mine = try IETF.RFC.`9846`.KeySchedule.serverHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash)
-        let theirs = try IETF.RFC.`9846`.KeySchedule.clientHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash)
+        let early = try IETF.RFC.`9846`.KeySchedule.derivedSecret(TLS.Suite.hash, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(TLS.Suite.hash))
+        let secret = IETF.RFC.`9846`.KeySchedule.handshakeSecret(TLS.Suite.hash, previousDerived: early, sharedSecret: try shares.secret(with: share))
+        let hash = transcript.hash(using: TLS.Suite.hash)
+        let mine = try IETF.RFC.`9846`.KeySchedule.serverHandshakeTrafficSecret(TLS.Suite.hash, handshakeSecret: secret, transcriptHash: hash)
+        let theirs = try IETF.RFC.`9846`.KeySchedule.clientHandshakeTrafficSecret(TLS.Suite.hash, handshakeSecret: secret, transcriptHash: hash)
         var flight = try Self.flight(after: &transcript, secret: mine)
         flight = ending(flight, of: .finished)
         var cipher = try TLS.Cipher(secret: mine)
         try await stream.writer.send(TLS.Suite.octets(try cipher.seal(flight, type: .handshake)))
-        let derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: secret)
-        let main = IETF.RFC.`9846`.KeySchedule.mainSecret(witness, previousDerived: derived)
+        let derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(TLS.Suite.hash, secret: secret)
+        let main = IETF.RFC.`9846`.KeySchedule.mainSecret(TLS.Suite.hash, previousDerived: derived)
         let traffic = try IETF.RFC.`9846`.KeySchedule.serverApplicationTrafficSecret0(
-            witness,
+            TLS.Suite.hash,
             mainSecret: main,
-            transcriptHash: transcript.hash(using: witness)
+            transcriptHash: transcript.hash(using: TLS.Suite.hash)
         )
 
         let sealed = try await records.next(on: &stream)
         guard extra != .finished else { return records.types }
         var opener = try TLS.Cipher(secret: theirs)
         let finished = try opener.open(sealed, type: .applicationData).content
-        let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(witness, baseKey: theirs)
-        let code = IETF.RFC.`9846`.KeySchedule.finishedVerifyData(witness, finishedKey: key, transcriptHash: transcript.hash(using: witness))
+        let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(TLS.Suite.hash, baseKey: theirs)
+        let code = IETF.RFC.`9846`.KeySchedule.finishedVerifyData(TLS.Suite.hash, finishedKey: key, transcriptHash: transcript.hash(using: TLS.Suite.hash))
         #expect(finished == (try IETF.RFC.`9846`.Handshake.Finished(verifyData: code).message.bytes))
         var application = try TLS.Cipher(secret: traffic)
         try await stream.writer.send(TLS.Suite.octets(try application.seal([Byte(7 as UInt8)], type: .applicationData)))
@@ -129,7 +128,6 @@ extension TLS.Client.`Local Tests`.Server {
     }
 
     static func flight(after transcript: inout IETF.RFC.`9846`.KeySchedule.Transcript, secret: [Byte]) throws -> [Byte] {
-        let witness = TLS.Suite.witness
         let start = transcript.messages.count
         let leaf = try IETF.RFC.`7468`.Message(ascii: TLS.Fixture.leaf).contents.map { Byte($0) }
         transcript.append(try IETF.RFC.`9846`.Handshake.EncryptedExtensions(extensions: []).message)
@@ -139,7 +137,7 @@ extension TLS.Client.`Local Tests`.Server {
                 certificateList: [.init(certificateData: leaf)]
             ).message
         )
-        let content = IETF.RFC.`9846`.Handshake.CertificateVerify.content(.server, transcriptHash: transcript.hash(using: witness))
+        let content = IETF.RFC.`9846`.Handshake.CertificateVerify.content(.server, transcriptHash: transcript.hash(using: TLS.Suite.hash))
         let identity = try TLS.Client.Identity(chain: Array(TLS.Fixture.leaf.utf8), key: Array(TLS.Fixture.leafKey.utf8))
         transcript.append(
             try IETF.RFC.`9846`.Handshake.CertificateVerify(
@@ -147,8 +145,8 @@ extension TLS.Client.`Local Tests`.Server {
                 signature: TLS.Suite.bytes(TLS.Signature.sign(TLS.Suite.octets(content), key: identity.key))
             ).message
         )
-        let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(witness, baseKey: secret)
-        let code = IETF.RFC.`9846`.KeySchedule.finishedVerifyData(witness, finishedKey: key, transcriptHash: transcript.hash(using: witness))
+        let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(TLS.Suite.hash, baseKey: secret)
+        let code = IETF.RFC.`9846`.KeySchedule.finishedVerifyData(TLS.Suite.hash, finishedKey: key, transcriptHash: transcript.hash(using: TLS.Suite.hash))
         transcript.append(try IETF.RFC.`9846`.Handshake.Finished(verifyData: code).message)
         return Array(transcript.messages[start...])
     }

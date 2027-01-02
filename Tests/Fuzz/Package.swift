@@ -28,7 +28,6 @@ let external = [
     "ietf-rfc-5288": ["IETF RFC 5288"],
     "ietf-rfc-5289": ["IETF RFC 5289"],
     "ietf-rfc-5746": ["IETF RFC 5746"],
-    "ietf-rfc-5869": ["IETF RFC 5869"],
     "ietf-rfc-7301": ["IETF RFC 7301"],
     "ietf-rfc-7468": ["IETF RFC 7468"],
     "ietf-rfc-7627": ["IETF RFC 7627"],

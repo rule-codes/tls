@@ -23,7 +23,7 @@ extension `TLS.Handshake Tests`.Refusals {
     typealias Base = `TLS.Handshake Tests`
     typealias Extension = IETF.RFC.`9846`.Extension
 
-    static func bytes(_ octets: [UInt8]) -> [Byte] { octets.map { Byte($0) } }
+    static func bytes(_ octets: [UInt8]) -> [Byte] { [Byte](bitPatterns: octets) }
 
     static func message(_ type: UInt8, _ body: [UInt8] = []) throws -> IETF.RFC.`9846`.Handshake.Message {
         try IETF.RFC.`9846`.Handshake.Message(type: .init(rawValue: type), body: bytes(body))
@@ -217,7 +217,7 @@ extension `TLS.Handshake Tests`.Refusals {
         let code = IETF.RFC.`5246`.Handshake.Finished(
             sender: .server,
             masterSecret: primary,
-            handshakeHash: handshake.transcript.hash(using: TLS.Suite.witness),
+            handshakeHash: handshake.transcript.hash(using: TLS.Suite.hash),
             prf: TLS.Suite.prf
         ).verifyData
         var other = code

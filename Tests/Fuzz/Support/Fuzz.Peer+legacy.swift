@@ -118,7 +118,7 @@ extension Fuzz.Peer {
             honest = try IETF.RFC.`5246`.Handshake.Finished(
                 sender: .server,
                 masterSecret: primary,
-                handshakeHash: Fuzz.Crypto.witness.hash(transcript),
+                handshakeHash: IETF.RFC.`9846`.KeySchedule.Transcript(messages: transcript).hash(using: Fuzz.Crypto.hash),
                 prf: Fuzz.Crypto.prf
             ).message.bytes
             plain(20, [Byte(1)], piece: .max)
@@ -148,7 +148,7 @@ extension Fuzz.Peer {
         else { return }
         let master = IETF.RFC.`7627`.masterSecret(
             preMasterSecret: shared.indices.map { Byte(shared[$0]) },
-            sessionHash: Fuzz.Crypto.witness.hash(transcript),
+            sessionHash: IETF.RFC.`9846`.KeySchedule.Transcript(messages: transcript).hash(using: Fuzz.Crypto.hash),
             prf: Fuzz.Crypto.prf
         )
         let block = master.keyBlock(

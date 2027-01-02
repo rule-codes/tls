@@ -2,7 +2,6 @@ internal import Byte
 internal import IETF_RFC_2104
 internal import IETF_RFC_3279
 internal import IETF_RFC_5246
-internal import IETF_RFC_5869
 internal import IETF_RFC_9846
 internal import ISO_8825_1
 internal import NIST_FIPS_186
@@ -14,30 +13,9 @@ extension Fuzz {
 }
 
 extension Fuzz.Crypto {
-    static let hkdf = IETF.RFC.`5869`.HKDF(.sha256)
+    static let hash = IETF.RFC.`2104`.Hash.sha256
 
-    static let hmac = IETF.RFC.`2104`.HMAC(.sha256)
-
-    static let witness = IETF.RFC.`9846`.KeySchedule.Witness(
-        hashLength: 32,
-        hash: { bytes in Fuzz.Crypto.bytes(IETF.RFC.`2104`.Hash.sha256(Fuzz.Crypto.octets(bytes))) },
-        extract: { salt, ikm in
-            Fuzz.Crypto.bytes(Fuzz.Crypto.hkdf.extract(salt: Fuzz.Crypto.octets(salt), keyingMaterial: Fuzz.Crypto.octets(ikm)))
-        },
-        expand: { prk, info, length throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
-            do {
-                return Fuzz.Crypto.bytes(
-                    try Fuzz.Crypto.hkdf.expand(Fuzz.Crypto.octets(prk), info: Fuzz.Crypto.octets(info), length: .init(UInt(length)))
-                )
-            } catch {
-                throw .invalidLength(length)
-            }
-        }
-    )
-
-    static let prf = IETF.RFC.`5246`.PRF { key, message in
-        Fuzz.Crypto.bytes(Fuzz.Crypto.hmac.code(for: Fuzz.Crypto.octets(message), key: Fuzz.Crypto.octets(key)))
-    }
+    static let prf = IETF.RFC.`5246`.PRF(Fuzz.Crypto.hash)
 
     static func octets(_ bytes: [Byte]) -> [UInt8] { bytes.map(\.underlying) }
 

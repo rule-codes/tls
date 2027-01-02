@@ -225,7 +225,7 @@ extension TLS.Handshake {
         }
         let primary = IETF.RFC.`7627`.masterSecret(
             preMasterSecret: secret,
-            sessionHash: transcript.hash(using: TLS.Suite.witness),
+            sessionHash: transcript.hash(using: TLS.Suite.hash),
             prf: TLS.Suite.prf
         )
         if let identity { messages.append(try certificateVerify(by: identity)) }
@@ -256,7 +256,7 @@ extension TLS.Handshake {
         let finished = IETF.RFC.`5246`.Handshake.Finished(
             sender: sender,
             masterSecret: primary,
-            handshakeHash: transcript.hash(using: TLS.Suite.witness),
+            handshakeHash: transcript.hash(using: TLS.Suite.hash),
             prf: TLS.Suite.prf
         )
         let message = try TLS.Error.internally { () throws(IETF.RFC.`9846`.Handshake.Message.Error) in try finished.message }
@@ -269,7 +269,7 @@ extension TLS.Handshake {
         let expected = IETF.RFC.`5246`.Handshake.Finished(
             sender: .server,
             masterSecret: primary,
-            handshakeHash: transcript.hash(using: TLS.Suite.witness),
+            handshakeHash: transcript.hash(using: TLS.Suite.hash),
             prf: TLS.Suite.prf
         )
         unsafe CPU.Secret.mark(expected.verifyData.span.bytes)

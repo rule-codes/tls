@@ -61,7 +61,7 @@ extension Fuzz.Peer {
             let message = plan.message(.serverHello, Self.serverHello(session: hello.legacySessionID))
             plain(22, message, piece: plan.target == .serverHello ? plan.piece : .max)
             if Self.isRetry(message) {
-                let first = Fuzz.Crypto.witness.hash(transcript)
+                let first = IETF.RFC.`9846`.KeySchedule.Transcript(messages: transcript).hash(using: Fuzz.Crypto.hash)
                 transcript = [Byte(254), Byte(0), Byte(0), Byte(32)] + first + message
                 stage = .retry
                 return
@@ -91,11 +91,11 @@ extension Fuzz.Peer {
 
     func finished(_ secret: [Byte]) -> [Byte] {
         do {
-            let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(Fuzz.Crypto.witness, baseKey: secret)
+            let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(Fuzz.Crypto.hash, baseKey: secret)
             let data = IETF.RFC.`9846`.KeySchedule.finishedVerifyData(
-                Fuzz.Crypto.witness,
+                Fuzz.Crypto.hash,
                 finishedKey: key,
-                transcriptHash: Fuzz.Crypto.witness.hash(transcript)
+                transcriptHash: IETF.RFC.`9846`.KeySchedule.Transcript(messages: transcript).hash(using: Fuzz.Crypto.hash)
             )
             return try IETF.RFC.`9846`.Handshake.Finished(verifyData: data).message.bytes
         } catch {
@@ -112,21 +112,20 @@ extension Fuzz.Peer {
     func flight(after message: [Byte], hello: IETF.RFC.`9846`.Handshake.ClientHello) {
         transcript += message
         stage = .closed
-        let witness = Fuzz.Crypto.witness
         guard let shared = IETF.RFC.`7748`.X25519.sharedSecret(privateKey: Self.secret, publicKey: share(of: hello)) else {
             preconditionFailure("the client's share gives no secret")
         }
         do {
-            let early = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(witness))
+            let early = try IETF.RFC.`9846`.KeySchedule.derivedSecret(Fuzz.Crypto.hash, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(Fuzz.Crypto.hash))
             let handshake = IETF.RFC.`9846`.KeySchedule.handshakeSecret(
-                witness,
+                Fuzz.Crypto.hash,
                 previousDerived: early,
                 sharedSecret: shared.indices.map { Byte(shared[$0]) }
             )
             let server = try IETF.RFC.`9846`.KeySchedule.serverHandshakeTrafficSecret(
-                witness,
+                Fuzz.Crypto.hash,
                 handshakeSecret: handshake,
-                transcriptHash: witness.hash(transcript)
+                transcriptHash: IETF.RFC.`9846`.KeySchedule.Transcript(messages: transcript).hash(using: Fuzz.Crypto.hash)
             )
             var keys = Fuzz.Keys(secret: server)
 
@@ -145,7 +144,7 @@ extension Fuzz.Peer {
             }
             emit(.certificate, try IETF.RFC.`9846`.Handshake.Certificate(certificateList: entries).message.bytes, &keys)
 
-            let content = IETF.RFC.`9846`.Handshake.CertificateVerify.content(.server, transcriptHash: witness.hash(transcript))
+            let content = IETF.RFC.`9846`.Handshake.CertificateVerify.content(.server, transcriptHash: IETF.RFC.`9846`.KeySchedule.Transcript(messages: transcript).hash(using: Fuzz.Crypto.hash))
             let verify = try IETF.RFC.`9846`.Handshake.CertificateVerify(
                 algorithm: .ecdsaSecp256r1Sha256,
                 signature: Fuzz.Crypto.sign(content)
@@ -156,13 +155,13 @@ extension Fuzz.Peer {
             emit(.finished, honest, &keys)
 
             let secret = IETF.RFC.`9846`.KeySchedule.mainSecret(
-                witness,
-                previousDerived: try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: handshake)
+                Fuzz.Crypto.hash,
+                previousDerived: try IETF.RFC.`9846`.KeySchedule.derivedSecret(Fuzz.Crypto.hash, secret: handshake)
             )
             let application = try IETF.RFC.`9846`.KeySchedule.serverApplicationTrafficSecret0(
-                witness,
+                Fuzz.Crypto.hash,
                 mainSecret: secret,
-                transcriptHash: witness.hash(transcript)
+                transcriptHash: IETF.RFC.`9846`.KeySchedule.Transcript(messages: transcript).hash(using: Fuzz.Crypto.hash)
             )
             after(Fuzz.Keys(secret: application))
         } catch {

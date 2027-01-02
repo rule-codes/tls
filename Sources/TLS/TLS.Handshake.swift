@@ -120,37 +120,35 @@ extension TLS.Handshake {
         var shared = try shares.secret(with: try share(of: hello, among: shares.sent))
         defer { CPU.Secret.wipe(&shared) }
         unsafe CPU.Secret.mark(shared.span.bytes)
-        let witness = TLS.Suite.witness
         return try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
-            let derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(witness))
+            let derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(TLS.Suite.hash, secret: IETF.RFC.`9846`.KeySchedule.earlySecret(TLS.Suite.hash))
             unsafe CPU.Secret.mark(derived.span.bytes)
-            let secret = IETF.RFC.`9846`.KeySchedule.handshakeSecret(witness, previousDerived: derived, sharedSecret: shared)
+            let secret = IETF.RFC.`9846`.KeySchedule.handshakeSecret(TLS.Suite.hash, previousDerived: derived, sharedSecret: shared)
             unsafe CPU.Secret.mark(secret.span.bytes)
-            let hash = transcript.hash(using: witness)
+            let hash = transcript.hash(using: TLS.Suite.hash)
             return Agreed(
                 secret: secret,
-                client: try IETF.RFC.`9846`.KeySchedule.clientHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash),
-                server: try IETF.RFC.`9846`.KeySchedule.serverHandshakeTrafficSecret(witness, handshakeSecret: secret, transcriptHash: hash)
+                client: try IETF.RFC.`9846`.KeySchedule.clientHandshakeTrafficSecret(TLS.Suite.hash, handshakeSecret: secret, transcriptHash: hash),
+                server: try IETF.RFC.`9846`.KeySchedule.serverHandshakeTrafficSecret(TLS.Suite.hash, handshakeSecret: secret, transcriptHash: hash)
             )
         }
     }
 
     private func application(after handshakeSecret: [Byte]) throws(TLS.Error) -> (client: TLS.Cipher, server: TLS.Cipher) {
         unsafe CPU.Secret.mark(handshakeSecret.span.bytes)
-        let witness = TLS.Suite.witness
         var (client, server) = try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
-            var derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(witness, secret: handshakeSecret)
+            var derived = try IETF.RFC.`9846`.KeySchedule.derivedSecret(TLS.Suite.hash, secret: handshakeSecret)
             unsafe CPU.Secret.mark(derived.span.bytes)
-            var secret = IETF.RFC.`9846`.KeySchedule.mainSecret(witness, previousDerived: derived)
+            var secret = IETF.RFC.`9846`.KeySchedule.mainSecret(TLS.Suite.hash, previousDerived: derived)
             defer {
                 CPU.Secret.wipe(&derived)
                 CPU.Secret.wipe(&secret)
             }
             unsafe CPU.Secret.mark(secret.span.bytes)
-            let hash = transcript.hash(using: witness)
+            let hash = transcript.hash(using: TLS.Suite.hash)
             return (
-                try IETF.RFC.`9846`.KeySchedule.clientApplicationTrafficSecret0(witness, mainSecret: secret, transcriptHash: hash),
-                try IETF.RFC.`9846`.KeySchedule.serverApplicationTrafficSecret0(witness, mainSecret: secret, transcriptHash: hash)
+                try IETF.RFC.`9846`.KeySchedule.clientApplicationTrafficSecret0(TLS.Suite.hash, mainSecret: secret, transcriptHash: hash),
+                try IETF.RFC.`9846`.KeySchedule.serverApplicationTrafficSecret0(TLS.Suite.hash, mainSecret: secret, transcriptHash: hash)
             )
         }
         defer {
@@ -260,7 +258,7 @@ extension TLS.Handshake {
         }
         let second = try clientHello(random: clientRandom, shares: try shares.entries(), cookie: cookie)
         let first = try TLS.Error.internally { [transcript] () throws(IETF.RFC.`9846`.Handshake.Message.Error) in
-            try IETF.RFC.`9846`.Handshake.Message(type: .messageHash, body: transcript.hash(using: TLS.Suite.witness))
+            try IETF.RFC.`9846`.Handshake.Message(type: .messageHash, body: transcript.hash(using: TLS.Suite.hash))
         }
         transcript = IETF.RFC.`9846`.KeySchedule.Transcript()
         transcript.append(first)
@@ -460,7 +458,7 @@ extension TLS.Handshake {
 
         let content = IETF.RFC.`9846`.Handshake.CertificateVerify.content(
             .client,
-            transcriptHash: transcript.hash(using: TLS.Suite.witness)
+            transcriptHash: transcript.hash(using: TLS.Suite.hash)
         )
         let verify = try Self.verify(TLS.Suite.octets(content), by: identity)
         transcript.append(verify.message)
@@ -529,7 +527,7 @@ extension TLS.Handshake {
         guard TLS.Signature.handshake.contains(verify.algorithm) else { throw .aborted(.illegalParameter) }
         let content = IETF.RFC.`9846`.Handshake.CertificateVerify.content(
             .server,
-            transcriptHash: transcript.hash(using: TLS.Suite.witness)
+            transcriptHash: transcript.hash(using: TLS.Suite.hash)
         )
         guard
             TLS.Signature.verify(
@@ -555,11 +553,10 @@ extension TLS.Handshake {
 
     func verifyData(secret: [Byte]) throws(TLS.Error) -> [Byte] {
         unsafe CPU.Secret.mark(secret.span.bytes)
-        let witness = TLS.Suite.witness
         return try TLS.Error.internally { () throws(IETF.RFC.`9846`.KeySchedule.HkdfLabel.Error) in
-            let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(witness, baseKey: secret)
+            let key = try IETF.RFC.`9846`.KeySchedule.finishedKey(TLS.Suite.hash, baseKey: secret)
             unsafe CPU.Secret.mark(key.span.bytes)
-            return IETF.RFC.`9846`.KeySchedule.finishedVerifyData(witness, finishedKey: key, transcriptHash: transcript.hash(using: witness))
+            return IETF.RFC.`9846`.KeySchedule.finishedVerifyData(TLS.Suite.hash, finishedKey: key, transcriptHash: transcript.hash(using: TLS.Suite.hash))
         }
     }
 

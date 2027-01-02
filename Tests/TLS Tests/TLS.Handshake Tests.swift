@@ -9,8 +9,8 @@ import Testing
 @Suite struct `TLS.Handshake Tests` {
     typealias Extension = IETF.RFC.`9846`.Extension
 
-    static let session = [UInt8](0x20...0x3F).map { Byte($0) }
-    static let secret = [UInt8](0x60...0x7F).map { Byte($0) }
+    static let session = [Byte](bitPatterns: [UInt8](0x20...0x3F))
+    static let secret = [Byte](bitPatterns: [UInt8](0x60...0x7F))
 
     static func handshake() throws -> TLS.Handshake {
         var handshake = TLS.Handshake(
@@ -52,7 +52,7 @@ import Testing
     func `a list of certificate authorities is read, though no certificate is chosen by it`(body: [UInt8], isRead: Bool) throws {
         let handshake = try Self.handshake()
         let request = try IETF.RFC.`9846`.Handshake.CertificateRequest(
-            extensions: [Extension.Data(type: .certificateAuthorities, data: body.map { Byte($0) })]
+            extensions: [Extension.Data(type: .certificateAuthorities, data: [Byte](bitPatterns: body))]
         ).message
         guard isRead else {
             #expect(throws: TLS.Error.aborted(.decodeError)) { try handshake.certificateRequest(request) }
@@ -199,7 +199,7 @@ extension `TLS.Handshake Tests` {
         var handshake = try Self.handshake()
         let first = [Byte](repeating: Byte(0x11 as UInt8), count: 40)
         handshake.transcript.append(first)
-        let hash = handshake.transcript.hash(using: TLS.Suite.witness)
+        let hash = handshake.transcript.hash(using: TLS.Suite.hash)
         var shares = try handshake.shares()
         let request = try Self.request([Self.modern(), Extension.Cookie(cookie: Self.cookie).extensionData])
         let second = try handshake.retry(after: request, shares: &shares)
