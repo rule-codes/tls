@@ -306,7 +306,7 @@ extension TLS.Handshake {
         }
         let modern = retried || hello.extensions.contains { $0.type == .supportedVersions }
         guard hello.legacyCompressionMethod == 0 else { throw .aborted(modern ? .decodeError : .illegalParameter) }
-        guard hello.legacyVersion == .tls1_2 else { throw .aborted(retried ? .decodeError : .protocolVersion) }
+        guard hello.legacyVersion == .tls1_2 else { throw .aborted(.protocolVersion) }
         return hello
     }
 
